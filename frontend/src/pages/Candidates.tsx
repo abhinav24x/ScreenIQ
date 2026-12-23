@@ -1,0 +1,35 @@
+import { ArrowLeft, ArrowRight, FileSearch, UserRound, Users } from 'lucide-react'
+import { useState } from 'react'
+import type { AIStatus, Candidate, CandidateWithJob } from '../types/screening'
+import { QualitativePanel } from '../components/QualitativePanel'
+import { Badge, outcomeLabel } from '../components/UI'
+
+export function CandidateTable({ candidates }: { candidates: CandidateWithJob[] }) {
+  if (!candidates.length) return <div className="panel empty-state"><span className="empty-icon"><Users size={23} /></span>
+    <h3>No candidates yet</h3><p>Applications will appear here when candidates complete a published screening.</p></div>
+  return <div className="panel overflow-x-auto"><table className="data-table"><thead><tr><th>Candidate</th><th>Project</th><th>Assessment</th><th></th></tr></thead>
+    <tbody>{candidates.map(c => <tr key={c.id}><td><a className="table-title" href={`#/candidates/${c.id}`}><span className="table-icon"><UserRound size={18} /></span><strong>{c.name}</strong></a></td>
+      <td>{c.jobTitle}</td><td><Badge tone={c.report?.outcome === 'meets' ? 'green' : c.report?.outcome === 'does_not_meet' ? 'red' : 'amber'}>{c.report ? outcomeLabel(c.report.outcome) : 'In progress'}</Badge></td>
+      <td><a className="icon-button" href={`#/candidates/${c.id}`} aria-label={`Review ${c.name}`}><ArrowRight size={17} /></a></td></tr>)}</tbody></table></div>
+}
+
+export function CandidateDetail({ candidate, mode, onChanged }: { candidate: CandidateWithJob; mode: AIStatus | null; onChanged: () => void }) {
+  const [evaluated, setEvaluated] = useState<Candidate | null>(null)
+  const current = evaluated || candidate
+  const report = current.report
+  return <><a href="#/candidates" className="back-link"><ArrowLeft size={15} />All candidates</a>
+    <div className="page-heading"><div><p className="eyebrow">Candidate assessment</p><h1>{candidate.name}</h1><p className="muted">{candidate.jobTitle} · Application {candidate.id.slice(0, 8)}</p></div>
+      <Badge tone={report?.outcome === 'meets' ? 'green' : report?.outcome === 'does_not_meet' ? 'red' : 'amber'}>{report ? outcomeLabel(report.outcome) : 'In progress'}</Badge></div>
+    {!report ? <div className="panel p-6 muted">The assessment will appear when this screening is complete.</div> : <div className="space-y-5">
+      {report.facts && Object.keys(report.facts).length > 0 && <section className="panel p-6"><h2 className="panel-title">Screening details</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(report.facts).map(([key, value]) => <div className="field-box" key={key}>
+          <p className="field-hint capitalize">{key.replace(/_/g, ' ')}</p><strong className="text-sm text-[#294332]">{typeof value === 'boolean' ? value ? 'Yes' : 'No' : String(value)}</strong></div>)}</div></section>}
+      <section className="panel p-6"><h2 className="panel-title"><FileSearch size={19} />Eligibility checks</h2><p className="muted mb-4">Rule-based checks for recruiter review. Final decisions remain with the recruiter.</p>
+        {report.checks.length ? report.checks.map((check, i) => <div className="check-row" key={i}><div><strong>{check.rule.replace(/_/g, ' ')}</strong><p className="muted">{check.reason}</p>
+          <p className="evidence">Evidence · {Object.entries(check.evidence).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v ?? 'Not provided')}`).join(' · ')}</p></div>
+          <Badge tone={check.state === 'pass' ? 'green' : check.state === 'fail' ? 'red' : 'amber'}>{check.state}</Badge></div>) : <p className="muted">No mandatory checks configured.</p>}
+      </section>
+      <QualitativePanel candidate={current} mode={mode} onEvaluated={c => { setEvaluated(c); onChanged() }} />
+      <section className="panel p-6"><h2 className="panel-title">Original responses</h2>{report.responses.map(r => <div className="check-row" key={r.question_id}><div><strong>{r.question}</strong><p className="evidence whitespace-pre-wrap">{typeof r.answer === 'object' ? JSON.stringify(r.answer, null, 2) : String(r.answer)}</p></div></div>)}</section>
+    </div>}</>
+}

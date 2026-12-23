@@ -1,0 +1,15 @@
+services:
+  screeniq:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
+    environment:
+      SCREENIQ_WEB_DIST: /app/frontend/dist
+      SCREENIQ_DATABASE_URL: sqlite:////data/screeniq.db
+    volumes:
+      - screeniq-data:/data
+
+volumes:
+  screeniq-data:

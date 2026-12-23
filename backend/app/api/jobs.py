@@ -1,0 +1,115 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.models import Answer, Candidate, Job, Question, Report
+from app.schemas.screening import CandidateCreate, JobCreate, JobView, QuestionList, ScreeningInfo, SessionView, SubmitAnswer
+from app.services.screening import (get_candidate, get_job, publish_job, require_draft, session_view,
+                                    start_candidate, submit_candidate_answer, validate_questions)
+from app.services.evaluation import run_evaluation
+
+router = APIRouter(prefix="/api", tags=["screening"])
+
+
+@router.post("/jobs", response_model=JobView, status_code=status.HTTP_201_CREATED)
+def create_job(body: JobCreate, db: Session = Depends(get_db)):
+    job = Job(**body.model_dump())
+    db.add(job)
+    db.commit()
+    return job
+
+
+@router.get("/jobs", response_model=list[JobView])
+def list_jobs(db: Session = Depends(get_db)):
+    return db.scalars(select(Job).order_by(Job.created_at.desc())).all()
+
+
+@router.get("/jobs/{job_id}", response_model=JobView)
+def read_job(job_id: str, db: Session = Depends(get_db)):
+    return get_job(db, job_id)
+
+
+@router.put("/jobs/{job_id}", response_model=JobView)
+def update_job(job_id: str, body: JobCreate, db: Session = Depends(get_db)):
+    job = get_job(db, job_id)
+    require_draft(job)
+    for key, value in body.model_dump().items():
+        setattr(job, key, value)
+    db.commit()
+    return job
+
+
+@router.put("/jobs/{job_id}/questions", response_model=JobView)
+def replace_questions(job_id: str, body: QuestionList, db: Session = Depends(get_db)):
+    job = get_job(db, job_id)
+    require_draft(job)
+    validate_questions(job, body.questions)
+    job.questions = [Question(position=index, **question.model_dump()) for index, question in enumerate(body.questions)]
+    db.commit()
+    return job
+
+
+@router.post("/jobs/{job_id}/publish", response_model=JobView)
+def publish(job_id: str, db: Session = Depends(get_db)):
+    job = get_job(db, job_id)
+    publish_job(job)
+    db.commit()
+    return job
+
+
+@router.get("/screenings/{job_id}", response_model=ScreeningInfo)
+def screening_info(job_id: str, db: Session = Depends(get_db)):
+    job = get_job(db, job_id)
+    if job.status != "published":
+        raise HTTPException(404, "Screening not found")
+    return ScreeningInfo(id=job.id, title=job.title, company=job.company,
+                         location=job.location, question_count=len(job.questions))
+
+
+@router.post("/screenings/{job_id}", response_model=SessionView, status_code=status.HTTP_201_CREATED)
+def start_screening(job_id: str, body: CandidateCreate, db: Session = Depends(get_db)):
+    job = get_job(db, job_id)
+    candidate = start_candidate(db, job, body.name)
+    db.commit()
+    return session_view(job, candidate)
+
+
+@router.get("/applications/{candidate_id}", response_model=SessionView)
+def read_application(candidate_id: str, db: Session = Depends(get_db)):
+    candidate = get_candidate(db, candidate_id)
+    return session_view(get_job(db, candidate.job_id), candidate)
+
+
+@router.post("/applications/{candidate_id}/answers", response_model=SessionView)
+def submit_answer(candidate_id: str, body: SubmitAnswer, db: Session = Depends(get_db)):
+    candidate = get_candidate(db, candidate_id)
+    job = get_job(db, candidate.job_id)
+    submit_candidate_answer(db, job, candidate, body.question_id, body.value)
+    db.commit()
+    return session_view(job, candidate)
+
+
+def candidate_summary(candidate: Candidate, db: Session) -> dict:
+    report = db.scalar(select(Report).where(Report.candidate_id == candidate.id))
+    return {"id": candidate.id, "name": candidate.name, "job_id": candidate.job_id,
+            "status": candidate.status, "report": report.result if report else None}
+
+
+@router.get("/jobs/{job_id}/candidates")
+def list_candidates(job_id: str, db: Session = Depends(get_db)):
+    get_job(db, job_id)
+    candidates = db.scalars(select(Candidate).where(Candidate.job_id == job_id)).all()
+    return [candidate_summary(candidate, db) for candidate in candidates]
+
+
+@router.get("/candidates/{candidate_id}")
+def read_candidate(candidate_id: str, db: Session = Depends(get_db)):
+    return candidate_summary(get_candidate(db, candidate_id), db)
+
+
+@router.post('/candidates/{candidate_id}/evaluate')
+def evaluate_candidate(candidate_id: str, db: Session = Depends(get_db)):
+    candidate = get_candidate(db, candidate_id)
+    run_evaluation(db, get_job(db, candidate.job_id), candidate)
+    return candidate_summary(candidate, db)

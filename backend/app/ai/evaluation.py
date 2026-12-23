@@ -1,0 +1,70 @@
+from typing import Literal
+
+from fastapi import HTTPException
+from pydantic import Field
+
+from app.ai import groq
+from app.ai.prompts import EVALUATION_PROMPT
+from app.core.config import settings
+from app.schemas.screening import Schema
+
+Quality = Literal['empathy', 'communication', 'problem_solving', 'customer_service', 'escalation_judgement',
+                  'collaboration', 'technical_reasoning', 'domain_knowledge', 'motivation', 'adaptability']
+
+
+class QualityAssessment(Schema):
+    quality: Quality
+    assessment: str = Field(min_length=1, max_length=1000)
+    evidence: list[str] = Field(max_length=3)
+    support: Literal['supported', 'limited', 'unclear']
+
+
+class Finding(Schema):
+    description: str = Field(min_length=1, max_length=1000)
+    evidence: str = Field(min_length=1, max_length=1000)
+
+
+class AnswerAssessment(Schema):
+    source_id: str
+    qualities: list[QualityAssessment] = Field(min_length=1, max_length=8)
+    strengths: list[Finding] = Field(max_length=5)
+    concerns: list[Finding] = Field(max_length=5)
+    missing_information: list[str] = Field(max_length=5)
+    uncertainty: Literal['low', 'medium', 'high']
+    recommendation: Literal['recruiter_review', 'clarify_with_candidate']
+
+
+class Evaluation(Schema):
+    assessments: list[AnswerAssessment] = Field(max_length=40)
+
+
+def development_evaluation(sources: list[dict]) -> Evaluation:
+    """Offline example only. Quotes are taken directly from the submitted answer."""
+    return Evaluation(assessments=[AnswerAssessment(
+        source_id=s['source_id'],
+        qualities=[QualityAssessment(quality='communication', assessment='Development example records the response for human review.',
+                                     evidence=[s['answer'][:160]], support='unclear')],
+        strengths=[], concerns=[], missing_information=['Qualitative interpretation requires recruiter review.'],
+        uncertainty='high', recommendation='recruiter_review') for s in sources])
+
+
+def evaluate_answers(sources: list[dict], provider: str | None = None) -> dict:
+    selected = provider or settings.ai_mode
+    provenance = {'provider': selected, 'model': settings.groq_model if selected == 'groq' else None}
+    if not sources:
+        return {**provenance, 'status': 'not_applicable', 'assessments': []}
+    result = development_evaluation(sources) if selected == 'development' else groq.request_json(
+        EVALUATION_PROMPT, {'responses': sources}, Evaluation)
+    originals = {s['source_id']: s['answer'] for s in sources}
+    ids = [a.source_id for a in result.assessments]
+    if len(ids) != len(set(ids)) or set(ids) != set(originals):
+        raise HTTPException(502, 'Evaluation omitted or duplicated a response. Retry the evaluation.')
+    for assessment in result.assessments:
+        quotes = [finding.evidence for finding in assessment.strengths + assessment.concerns]
+        for quality in assessment.qualities:
+            if quality.support != 'unclear' and not quality.evidence:
+                raise HTTPException(502, 'Evaluation lacks supporting evidence. Retry the evaluation.')
+            quotes.extend(quality.evidence)
+        if any(not quote.strip() or quote not in originals[assessment.source_id] for quote in quotes):
+            raise HTTPException(502, 'Evaluation evidence did not match the candidate response. Retry the evaluation.')
+    return {**provenance, 'status': 'complete', **result.model_dump()}

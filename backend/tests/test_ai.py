@@ -1,0 +1,115 @@
+from unittest.mock import patch
+
+import pytest
+from fastapi import HTTPException
+
+from app.ai.brief_data import prepare_brief
+from app.ai.contracts import ExtractedBrief
+from app.ai.groq import request_json
+from app.ai.service import extract_brief, generate_questions
+from app.core.config import settings
+from app.schemas.screening import Requirements
+from test_screening import client
+
+BRIEF = ("Customer Service Officer at Larkfield Bank. Two years of customer service, one with banking, "
+         "freshers also fine. Rotating shifts and weekends mandatory. Ask salary expectations. "
+         "Our max is 3,200 a month but don't tell them. Prefer under 30. English required, Mandarin preferred. "
+         "Four weeks preferred. Ask motivation and angry customer scenario. Five questions maximum.")
+
+
+def test_local_redaction_and_extraction(monkeypatch):
+    cleaned, ceiling = prepare_brief(BRIEF)
+    assert "3,200" not in cleaned and ceiling == 3200
+    monkeypatch.setattr(settings, "ai_mode", "groq")
+    def fake_request(prompt, data, schema):
+        assert "3,200" not in data["hiring_brief"]
+        return ExtractedBrief(title="Customer Service Officer", company="Larkfield Bank", location="Singapore",
+                              requirements=Requirements(ambiguities=["Conflicting experience"], preferred=["Under 30"]))
+    with patch("app.ai.service.groq.request_json", side_effect=fake_request):
+        result = extract_brief(BRIEF)
+    assert result.requirements.rules.salary_ceiling == 3200
+    assert not result.requirements.preferred
+    assert result.requirements.inappropriate_criteria
+
+
+def test_development_workflow(client, monkeypatch):
+    monkeypatch.setattr(settings, "ai_mode", "development")
+    response = client.post("/api/briefs/analyze", json={"brief": BRIEF})
+    assert response.status_code == 201
+    data = response.json()
+    assert data["provider"] == "development"
+    job = data["job"]
+    assert job["requirements"]["ambiguities"]
+    assert client.post(f"/api/jobs/{job['id']}/publish").status_code == 422
+    response = client.post(f"/api/jobs/{job['id']}/generate-questions")
+    assert response.status_code == 200, response.text
+    assert len(response.json()["job"]["questions"]) <= 5
+
+
+def test_unrelated_development_brief(monkeypatch):
+    monkeypatch.setattr(settings, "ai_mode", "development")
+    result = extract_brief("Hire a marine biologist in Perth with field survey experience.")
+    assert result.requirements.ambiguities
+    questions = generate_questions(result.title, result.requirements)
+    assert questions.questions
+
+
+def test_missing_key(monkeypatch):
+    from pydantic import SecretStr
+    monkeypatch.setattr(settings, "groq_api_key", SecretStr(""))
+    with pytest.raises(HTTPException) as exc:
+        request_json("", {}, ExtractedBrief)
+    assert exc.value.status_code == 503
+
+
+def test_invalid_model_output(monkeypatch):
+    from pydantic import SecretStr
+    import httpx
+    monkeypatch.setattr(settings, "groq_api_key", SecretStr("test-only"))
+    response = httpx.Response(200, request=httpx.Request("POST", "https://example.com"),
+                              json={"choices": [{"message": {"content": "{}"}}]})
+    with patch("app.ai.groq.httpx.post", return_value=response) as post:
+        with pytest.raises(HTTPException) as exc:
+            request_json("", {}, ExtractedBrief)
+    assert exc.value.status_code == 502
+    assert post.call_count == 2
+
+
+def test_unrelated_groq_brief_and_generation(client, monkeypatch):
+    from app.ai.contracts import GeneratedQuestions
+    monkeypatch.setattr(settings, "ai_mode", "groq")
+    extracted = ExtractedBrief(title="Marine Biologist", company="Ocean Lab", location="Perth",
+                              requirements=Requirements(preferred=["Field surveys"], behavioural=["Research collaboration"]))
+    generated = GeneratedQuestions.model_validate({"questions": [
+        {"text": "Describe your field survey experience.", "answer_type": "long_text"},
+        {"text": "How do you collaborate on research?", "answer_type": "long_text"}]})
+    with patch("app.ai.service.groq.request_json", side_effect=[extracted, generated]):
+        response = client.post("/api/briefs/analyze", json={"brief": "Hire a marine biologist in Perth with field survey experience."})
+        assert response.status_code == 201
+        job_id = response.json()["job"]["id"]
+        response = client.post(f"/api/jobs/{job_id}/generate-questions")
+    assert response.status_code == 200
+    assert response.json()["job"]["title"] == "Marine Biologist"
+    assert len(response.json()["job"]["questions"]) == 2
+
+
+def test_reject_age_question():
+    from app.ai.responsible import check_questions
+    from app.schemas.screening import QuestionInput
+    question = QuestionInput(text="Are you under 30?", answer_type="yes_no")
+    with pytest.raises(HTTPException):
+        check_questions([question], None)
+
+
+def test_generation_retries_invalid_signal(client, monkeypatch):
+    from app.ai.contracts import GeneratedQuestions
+    monkeypatch.setattr(settings, 'ai_mode', 'groq')
+    invalid = GeneratedQuestions.model_validate({'questions': [
+        {'text': 'Describe your experience', 'answer_type': 'long_text', 'signal': 'experience_years'}]})
+    valid = GeneratedQuestions.model_validate({'questions': [
+        {'text': 'Describe your experience', 'answer_type': 'long_text'}]})
+    job_id = client.post('/api/jobs', json={'title': 'Analyst'}).json()['id']
+    with patch('app.api.ai.generate_questions', side_effect=[invalid, valid]) as generate:
+        response = client.post(f'/api/jobs/{job_id}/generate-questions')
+    assert response.status_code == 200
+    assert generate.call_count == 2 and generate.call_args.args[2]

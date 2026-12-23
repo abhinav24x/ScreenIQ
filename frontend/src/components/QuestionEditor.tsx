@@ -1,0 +1,99 @@
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { emptyQuestion, type AnswerType, type QuestionField, type QuestionInput, type Signal, type SimpleType } from '../types/screening'
+import { Notice } from './UI'
+
+const types: AnswerType[] = ['yes_no', 'multiple_choice', 'numeric', 'short_text', 'long_text', 'structured']
+const signals: Signal[] = ['general', 'experience_years', 'banking_experience', 'rotating_shifts', 'weekends', 'salary', 'language']
+const typeLabel = (value: string) => ({ yes_no: 'Yes / No', multiple_choice: 'Multiple choice', numeric: 'Numeric', short_text: 'Short text', long_text: 'Long text', structured: 'Grouped fields' }[value] || value)
+const signalLabel = (value: string) => value === 'general' ? 'General response' : value.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
+
+function SelectType({ value, onChange, simple = false }: { value: AnswerType; onChange: (v: AnswerType) => void; simple?: boolean }) {
+  return <select className="input" value={value} onChange={e => onChange(e.target.value as AnswerType)}>
+    {types.filter(t => !simple || t !== 'structured').map(t => <option value={t} key={t}>{typeLabel(t)}</option>)}
+  </select>
+}
+function SelectSignal({ value, onChange }: { value: Signal; onChange: (v: Signal) => void }) {
+  return <select className="input" value={value} onChange={e => onChange(e.target.value as Signal)}>
+    {signals.map(s => <option value={s} key={s}>{signalLabel(s)}</option>)}
+  </select>
+}
+const blankField = (index: number): QuestionField => ({ key: `field_${index + 1}`, label: '', answer_type: 'short_text', signal: 'general', options: [] })
+
+export function QuestionEditor({ questions, limit, onChange, readOnly }: { questions: QuestionInput[]; limit: number; onChange: (q: QuestionInput[]) => void; readOnly: boolean }) {
+  const [warning, setWarning] = useState('')
+  function update(index: number, patch: Partial<QuestionInput>) {
+    onChange(questions.map((q, i) => i === index ? { ...q, ...patch } : q))
+  }
+  function reorder(from: number, to: number) {
+    const order = questions.map((_, i) => i)
+    ;[order[from], order[to]] = [order[to], order[from]]
+    const next = order.map(old => {
+      const q = questions[old]
+      return q.branch ? { ...q, branch: { ...q.branch, question_position: order.indexOf(q.branch.question_position) } } : q
+    })
+    if (next.some((q, i) => q.branch && q.branch.question_position >= i)) {
+      setWarning('Move the parent question before its conditional follow-up.'); return
+    }
+    setWarning(''); onChange(next)
+  }
+  function remove(index: number) {
+    let cleared = false
+    const next = questions.filter((_, i) => i !== index).map(q => {
+      if (!q.branch) return q
+      if (q.branch.question_position === index) { cleared = true; return { ...q, branch: null } }
+      return { ...q, branch: { ...q.branch, question_position: q.branch.question_position > index ? q.branch.question_position - 1 : q.branch.question_position } }
+    })
+    setWarning(cleared ? 'A follow-up became unconditional because its parent was removed. Review its branching.' : '')
+    onChange(next)
+  }
+  function updateField(index: number, fieldIndex: number, patch: Partial<QuestionField>) {
+    update(index, { fields: questions[index].fields.map((f, i) => i === fieldIndex ? { ...f, ...patch } : f) })
+  }
+  return <div className="space-y-4">
+    {warning && <Notice>{warning}</Notice>}
+    <fieldset disabled={readOnly} className="space-y-4">
+      {questions.map((q, i) => <article className="panel p-5 md:p-6" key={i}>
+        <div className="mb-4 flex items-center justify-between gap-2"><span className="question-number">Question {i + 1}</span>
+          <div className="flex gap-1"><button className="icon-button" title="Move up" disabled={i === 0} onClick={() => reorder(i, i - 1)}><ArrowUp size={16} /></button>
+            <button className="icon-button" title="Move down" disabled={i === questions.length - 1} onClick={() => reorder(i, i + 1)}><ArrowDown size={16} /></button>
+            <button className="icon-button danger" title="Delete question" onClick={() => remove(i)}><Trash2 size={16} /></button></div></div>
+        <label className="label" htmlFor={`question-${i}`}>Question text</label>
+        <textarea id={`question-${i}`} className="input min-h-20" value={q.text} onChange={e => update(i, { text: e.target.value })} />
+        <div className="form-grid mt-4"><div><label className="label">Answer type</label><SelectType value={q.answer_type} onChange={kind => update(i, {
+          answer_type: kind, signal: kind === 'structured' ? 'general' : q.signal,
+          fields: kind === 'structured' ? (q.fields.length ? q.fields : [blankField(0), blankField(1)]) : [],
+        })} /></div>
+          {q.answer_type !== 'structured' && <div><label className="label">Screening signal</label><SelectSignal value={q.signal} onChange={signal => update(i, { signal })} /></div>}</div>
+        {q.answer_type === 'multiple_choice' && <div className="mt-4"><label className="label">Options, one per line</label><textarea className="input" value={q.options.join('\n')} onChange={e => update(i, { options: e.target.value.split('\n') })} /></div>}
+        {q.answer_type === 'structured' && <div className="mt-5 space-y-3"><p className="label">Grouped answer fields</p>
+          {q.fields.map((f, j) => <div className="field-box" key={j}>
+            <div className="form-grid"><div><label className="label">Field label</label><input className="input" value={f.label} onChange={e => updateField(i, j, { label: e.target.value })} /></div>
+              <div><label className="label">Field key</label><input className="input" value={f.key} onChange={e => updateField(i, j, { key: e.target.value })} /></div>
+              <div><label className="label">Type</label><SelectType simple value={f.answer_type} onChange={v => updateField(i, j, { answer_type: v as SimpleType })} /></div>
+              <div><label className="label">Signal</label><SelectSignal value={f.signal} onChange={signal => updateField(i, j, { signal })} /></div></div>
+            {f.answer_type === 'multiple_choice' && <div className="mt-3"><label className="label">Options, one per line</label><textarea className="input" value={f.options.join('\n')} onChange={e => updateField(i, j, { options: e.target.value.split('\n') })} /></div>}
+            <button className="text-link mt-3" disabled={q.fields.length <= 2} onClick={() => update(i, { fields: q.fields.filter((_, n) => n !== j) })}>Remove field</button>
+          </div>)}
+          <button className="btn-secondary" disabled={q.fields.length >= 8} onClick={() => {
+            let n = q.fields.length; while (q.fields.some(f => f.key === `field_${n + 1}`)) n++
+            update(i, { fields: [...q.fields, blankField(n)] })
+          }}><Plus size={15} />Add field</button></div>}
+        {i > 0 && <div className="mt-5 border-t border-slate-100 pt-4"><label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          <input type="checkbox" checked={!!q.branch} onChange={e => {
+            const parent = questions.findIndex((p, n) => n < i && p.answer_type !== 'structured')
+            if (e.target.checked && parent < 0) { setWarning('A branch needs an earlier simple question.'); return }
+            update(i, { branch: e.target.checked ? { question_position: parent, equals: questions[parent].answer_type === 'yes_no' ? true : questions[parent].answer_type === 'numeric' ? 0 : '' } : null })
+          }} />Conditional follow-up</label>
+          {q.branch && <div className="form-grid mt-3"><div><label className="label">Earlier question</label><select className="input" value={q.branch.question_position} onChange={e => {
+            const p = Number(e.target.value); update(i, { branch: { question_position: p, equals: questions[p].answer_type === 'yes_no' ? true : questions[p].answer_type === 'numeric' ? 0 : '' } })
+          }}>{questions.map((p, n) => n < i && p.answer_type !== 'structured' && <option key={n} value={n}>Question {n + 1}</option>)}</select></div>
+            <div><label className="label">Answer equals</label>{questions[q.branch.question_position]?.answer_type === 'yes_no' ?
+              <select className="input" value={String(q.branch.equals)} onChange={e => update(i, { branch: { ...q.branch!, equals: e.target.value === 'true' } })}><option value="true">Yes</option><option value="false">No</option></select> :
+              <input className="input" type={questions[q.branch.question_position]?.answer_type === 'numeric' ? 'number' : 'text'} value={String(q.branch.equals)} onChange={e => update(i, { branch: { ...q.branch!, equals: questions[q.branch!.question_position]?.answer_type === 'numeric' ? Number(e.target.value) : e.target.value } })} />}</div></div>}
+        </div>}
+      </article>)}
+      <button className="btn-secondary" disabled={questions.length >= limit} onClick={() => onChange([...questions, emptyQuestion()])}><Plus size={16} />Add question</button>
+    </fieldset>
+  </div>
+}

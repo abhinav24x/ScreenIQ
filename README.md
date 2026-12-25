@@ -14,9 +14,10 @@ ScreenIQ turns hiring briefs into recruiter-reviewed screening flows. It combine
 
 ```text
 React / Vite / TypeScript / Tailwind
-             | REST
-          FastAPI
-             |-- SQLAlchemy / SQLite
+     Vercel   | REST
+          FastAPI on Render
+             |-- SQLAlchemy / Supabase PostgreSQL (hosted)
+             |-- SQLite (local)
              |-- Python eligibility rules
              `-- Groq drafting and qualitative evaluation
 ```
@@ -51,6 +52,19 @@ Open [ScreenIQ](http://localhost:5173). The API documentation is at [localhost:8
 Set `GROQ_API_KEY` in the root `.env` for live Groq calls. Keep that file local. `SCREENIQ_AI_MODE=groq` is the default. Set `SCREENIQ_AI_MODE=development` for offline examples and restart the backend. Development mode uses deterministic examples and generic scaffolding for unfamiliar briefs. Review and complete that scaffolding manually.
 
 `SCREENIQ_GROQ_MODEL` defaults to `openai/gpt-oss-20b`. `SCREENIQ_DATABASE_URL` defaults to `sqlite:///./screeniq.db`, relative to the backend working directory. `VITE_API_BASE_URL` controls the development API address. `SCREENIQ_FRONTEND_ORIGIN` sets the development frontend origin. `SCREENIQ_WEB_DIST` optionally points to a built frontend directory for combined hosting.
+
+## Hosted deployment
+
+The hosted layout uses Vercel for the frontend, Render for FastAPI and Supabase PostgreSQL for persistent storage. Local development continues to use SQLite by default. Existing local records are not automatically copied to Supabase.
+
+1. Create a Supabase project and obtain its PostgreSQL connection string. Use a SQLAlchemy-compatible `postgresql://` URL for `SCREENIQ_DATABASE_URL` in Render. For an IPv4-only host, the Supabase session pooler is an option. Follow the [connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
+2. In Render, import the repository using the `render.yaml` Blueprint, or create a Python web service with root directory `backend`. Set `SCREENIQ_DATABASE_URL` to the database URL, `GROQ_API_KEY` to your Groq key and `SCREENIQ_FRONTEND_ORIGIN` to the Vercel origin. The build and start commands are in `render.yaml`. The app creates missing tables on startup.
+3. In Vercel, import the repository with root directory `frontend`. Set `VITE_API_BASE_URL` to the Render service URL before building. The included `vercel.json` configures the build and candidate link routing. Redeploy after changing the frontend variable.
+4. Update the Render frontend origin to the final Vercel URL, then check `/api/health` and run the fictional demo from the frontend. Render free services may sleep after inactivity.
+
+The hosted application is for fictional assessment demonstrations. The current recruiter API lacks account controls, and the project does not include managed schema migrations or a production data retention process. Do not enter real candidate data or use it for live hiring.
+
+Platform references are available in [deployment notes](docs/deployment.md).
 
 Recognizable numeric salary ceilings are handled locally and numeric amounts are withheld from drafting requests. Redaction is best-effort. Use fictional or appropriately authorized briefs. Qualitative evaluation sends open-ended questions and answers to Groq only when the recruiter initiates and confirms it. Responses may contain personal information.
 

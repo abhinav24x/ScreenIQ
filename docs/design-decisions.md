@@ -17,3 +17,5 @@ Stage 6 separates deterministic eligibility checks from qualitative interpretati
 Stage 7 runs the fictional Larkfield profiles through the same publishing, submission, rule and report services as ordinary applications. The demo uses a fixed, explicitly approved question set and labelled development evaluation. The unrelated-brief workflow uses the configured drafting provider. A separate opt-in script verifies a synthetic live Groq flow in a temporary database.
 
 Stage 8 adds optional combined hosting for the built frontend and API, plus local Docker Compose packaging with a persistent SQLite volume. The container configuration is intended for demonstration. Production identity, retention, migrations and operational deployment remain future work.
+
+The hosted deployment uses Vercel for the Vite build, Render for the FastAPI process and Supabase PostgreSQL for persistent storage. SQLAlchemy remains the persistence layer. SQLite remains the local default. The hosted database starts with new tables; local data is not transferred automatically. See deployment notes for operational limitations.

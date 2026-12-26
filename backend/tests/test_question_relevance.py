@@ -39,7 +39,7 @@ def test_job_context_is_sent_to_generation_and_review(monkeypatch, title, brief,
         return approved(brief)
 
     with patch("app.ai.service.groq.request_json", side_effect=request):
-        generate_questions(title, Requirements(mandatory=[skill]), brief=brief)
+        generate_questions(title, Requirements(mandatory=[skill], max_questions=1), brief=brief)
     assert len(calls) == 2
     for data, _ in calls:
         assert data["title"] == title
@@ -58,8 +58,8 @@ def test_consecutive_jobs_have_separate_context(monkeypatch):
         return approved(data["brief"])
 
     with patch("app.ai.service.groq.request_json", side_effect=request):
-        generate_questions("Developer", Requirements(mandatory=["Python"]), brief="Build Python services.")
-        generate_questions("Developer", Requirements(mandatory=["TypeScript"]), brief="Build TypeScript interfaces.")
+        generate_questions("Developer", Requirements(mandatory=["Python"], max_questions=1), brief="Build Python services.")
+        generate_questions("Developer", Requirements(mandatory=["TypeScript"], max_questions=1), brief="Build TypeScript interfaces.")
     assert contexts[0]["brief"] == "Build Python services."
     assert contexts[1]["brief"] == "Build TypeScript interfaces."
     assert "Python" not in str(contexts[1])
@@ -69,7 +69,7 @@ def test_rejected_questions_are_not_saved(client, monkeypatch):
     monkeypatch.setattr(settings, "ai_mode", "groq")
     job = client.post("/api/jobs", json={"title": "Junior Python Developer",
                                         "brief": "Build Python APIs.",
-                                        "requirements": {"mandatory": ["Python APIs"]}}).json()
+                                        "requirements": {"mandatory": ["Python APIs"], "max_questions": 1}}).json()
 
     def request(prompt, data, schema):
         if schema is GeneratedQuestions:
@@ -90,7 +90,7 @@ def test_missing_brief_and_provider_failure(monkeypatch):
     assert exc.value.status_code == 422
     with patch("app.ai.service.groq.request_json", side_effect=HTTPException(503, "Provider unavailable")):
         with pytest.raises(HTTPException) as exc:
-            generate_questions("Developer", Requirements(), brief="Build Python services.")
+            generate_questions("Developer", Requirements(max_questions=1), brief="Build Python services.")
     assert exc.value.status_code == 503
 
 
@@ -99,5 +99,6 @@ def test_invented_evidence_is_rejected(monkeypatch):
     generated = GeneratedQuestions(questions=[{"text": "Describe banking work.", "answer_type": "long_text"}])
     with patch("app.ai.service.groq.request_json", side_effect=[generated, approved("banking experience")]):
         with pytest.raises(HTTPException) as exc:
-            generate_questions("Developer", Requirements(), brief="Build Python services.")
+            generate_questions("Developer", Requirements(max_questions=1), brief="Build Python services.")
     assert exc.value.status_code == 422
+    assert "evidence" in exc.value.detail

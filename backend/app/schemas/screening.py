@@ -1,6 +1,7 @@
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictStr, model_validator
+from app.core.limits import DEFAULT_QUESTION_COUNT, HARD_QUESTION_MAX
 
 SimpleType = Literal["yes_no", "multiple_choice", "numeric", "short_text", "long_text"]
 AnswerType = Literal["yes_no", "multiple_choice", "numeric", "short_text", "long_text", "structured"]
@@ -55,7 +56,7 @@ class Requirements(Schema):
     salary_requested: bool = False
     languages: list[str] = Field(default_factory=list)
     behavioural: list[str] = Field(default_factory=list)
-    max_questions: int = Field(default=5, ge=1, le=5)
+    max_questions: int = Field(default=DEFAULT_QUESTION_COUNT, ge=1, le=HARD_QUESTION_MAX)
     ambiguities: list[str] = Field(default_factory=list)
     proposed_interpretation: str = ""
     ambiguity_resolution: str = ""
@@ -72,7 +73,7 @@ class JobCreate(Schema):
 
 
 class Branch(Schema):
-    question_position: int = Field(ge=0, le=3)
+    question_position: int = Field(ge=0, le=HARD_QUESTION_MAX - 2)
     equals: StrictBool | StrictStr | StrictFloat
 
 
@@ -111,7 +112,7 @@ class QuestionInput(Schema):
 
 
 class QuestionList(Schema):
-    questions: list[QuestionInput] = Field(max_length=5)
+    questions: list[QuestionInput] = Field(max_length=HARD_QUESTION_MAX)
 
 
 class QuestionView(QuestionInput):

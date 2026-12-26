@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from app.core.limits import DEFAULT_QUESTION_COUNT, HARD_QUESTION_MAX
 
 
 class Settings(BaseSettings):
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./screeniq.db"
     ai_mode: Literal["groq", "development"] = "groq"
     groq_model: str = "openai/gpt-oss-20b"
+    question_safety_max: int = Field(default=20, ge=DEFAULT_QUESTION_COUNT, le=HARD_QUESTION_MAX)
     groq_api_key: SecretStr = Field(default=SecretStr(""), validation_alias="GROQ_API_KEY")
     web_dist: Path | None = None
 

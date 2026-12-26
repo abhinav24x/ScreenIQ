@@ -48,9 +48,24 @@ def generate(requirements: Requirements, title: str = "this role") -> GeneratedQ
             else:
                 questions.append({"text": "Please provide the following details.", "answer_type": "structured", "fields": group})
     topics = [*requirements.mandatory, *requirements.preferred, *requirements.behavioural]
-    prompts = [f"Describe your experience with this requirement for {title}: {topic}" for topic in topics if topic.strip()]
-    prompts.append(f"What interests you about the {title} role?")
+    prompts = [f"Describe your experience with {topic}." for topic in dict.fromkeys(topics) if topic.strip()]
+    prompts.extend(text.format(title=title) for text in (
+        "What interests you about the {title} role?",
+        "Describe a project relevant to the {title} role and your contribution.",
+        "How do you prioritize competing tasks as a {title}?",
+        "Describe how you respond to feedback on your work.",
+        "How would you communicate a delay to a colleague?",
+        "Describe a difficult problem you solved and how you approached it.",
+        "How do you check the quality of your work?",
+        "Describe a time you collaborated with others to complete a task.",
+        "How do you approach learning a new process relevant to this role?",
+        "Describe a decision you made when information was incomplete.",
+        "How do you identify and communicate risks in your work?",
+        "Describe how you organize your work when deadlines change.",
+    ))
     for text in prompts:
         if len(questions) < requirements.max_questions:
             questions.append({"text": text, "answer_type": "long_text"})
+    if len(questions) != requirements.max_questions:
+        raise HTTPException(422, "Development mode has insufficient distinct prompts for this count. Use the AI provider.")
     return GeneratedQuestions.model_validate({"questions": questions})

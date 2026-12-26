@@ -90,7 +90,11 @@ def test_unrelated_groq_brief_and_generation(client, monkeypatch):
     with patch("app.ai.service.groq.request_json", side_effect=[extracted, generated, review]):
         response = client.post("/api/briefs/analyze", json={"brief": "Hire a marine biologist in Perth with field survey experience."})
         assert response.status_code == 201
-        job_id = response.json()["job"]["id"]
+        job = response.json()["job"]
+        job_id = job["id"]
+        job["requirements"]["max_questions"] = 2
+        assert client.put(f"/api/jobs/{job_id}", json={key: job[key] for key in
+            ("title", "company", "location", "brief", "requirements")}).status_code == 200
         response = client.post(f"/api/jobs/{job_id}/generate-questions")
     assert response.status_code == 200
     assert response.json()["job"]["title"] == "Marine Biologist"
@@ -112,7 +116,7 @@ def test_generation_retries_invalid_signal(client, monkeypatch):
         {'text': 'Describe your experience', 'answer_type': 'long_text', 'signal': 'experience_years'}]})
     valid = GeneratedQuestions.model_validate({'questions': [
         {'text': 'Describe your experience', 'answer_type': 'long_text'}]})
-    job_id = client.post('/api/jobs', json={'title': 'Analyst'}).json()['id']
+    job_id = client.post('/api/jobs', json={'title': 'Analyst', 'requirements': {'max_questions': 1}}).json()['id']
     with patch('app.api.ai.generate_questions', side_effect=[invalid, valid]) as generate:
         response = client.post(f'/api/jobs/{job_id}/generate-questions')
     assert response.status_code == 200

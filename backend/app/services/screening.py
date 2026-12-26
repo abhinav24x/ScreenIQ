@@ -2,9 +2,15 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.ai.responsible import check_questions
+from app.core.config import settings
 from app.models import Answer, Candidate, Job, Question, Report
 from app.rules.screening import evaluate
 from app.schemas.screening import CandidateField, CandidateQuestion, FieldInput, QuestionInput, Requirements, SessionMessage, SessionView
+
+
+def validate_question_limit(requirements: Requirements):
+    if requirements.max_questions > settings.question_safety_max:
+        raise HTTPException(422, f"Question count exceeds the system safety maximum of {settings.question_safety_max}.")
 
 
 def get_job(db: Session, job_id: str) -> Job:

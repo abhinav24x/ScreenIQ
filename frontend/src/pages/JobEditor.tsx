@@ -15,7 +15,7 @@ function ListInput({ label, value, onChange }: { label: string; value: string[];
   return <div><label className="label">{label}</label><textarea className="input min-h-20" value={value.join('\n')} onChange={e => onChange(e.target.value.split('\n'))} /><p className="field-hint">One item per line</p></div>
 }
 
-function RequirementsForm({ value, onChange, disabled }: { value: JobInput; onChange: (v: JobInput) => void; disabled: boolean }) {
+function RequirementsForm({ value, onChange, disabled, questionSafetyMax }: { value: JobInput; onChange: (v: JobInput) => void; disabled: boolean; questionSafetyMax?: number }) {
   const r = value.requirements
   const setR = (patch: Partial<Requirements>) => onChange({ ...value, requirements: { ...r, ...patch } })
   const setRules = (patch: Partial<Rules>) => setR({ rules: { ...r.rules, ...patch } })
@@ -41,7 +41,11 @@ function RequirementsForm({ value, onChange, disabled }: { value: JobInput; onCh
         <div><label className="label">Availability</label><textarea className="input" value={r.availability} onChange={e => setR({ availability: e.target.value })} /></div>
         <ListInput label="Languages" value={r.languages} onChange={languages => setR({ languages })} />
         <ListInput label="Behavioural assessment" value={r.behavioural} onChange={behavioural => setR({ behavioural })} />
-        <div><label className="label">Question limit</label><input className="input" type="number" min={1} max={5} value={r.max_questions} onChange={e => setR({ max_questions: Number(e.target.value) })} /></div>
+        <div><label className="label">Question count</label><input className="input" type="number" min={1} max={questionSafetyMax} step={1}
+          value={r.max_questions} onChange={e => {
+            const count = Number(e.target.value)
+            if (Number.isInteger(count) && count >= 1 && (questionSafetyMax === undefined || count <= questionSafetyMax)) setR({ max_questions: count })
+          }} /><p className="field-hint">{questionSafetyMax ? `System maximum: ${questionSafetyMax}` : 'Default: 5'}</p></div>
         <label className="check-label"><input type="checkbox" checked={r.salary_requested} onChange={e => setR({ salary_requested: e.target.checked })} />Ask salary expectations</label></div>
     </section>
     <EligibilityRules rules={r.rules} onChange={rules => setR({ rules })} />
@@ -60,7 +64,13 @@ export function JobEditor({ job, candidates, onChanged }: { job: Job; candidates
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [questionSafetyMax, setQuestionSafetyMax] = useState<number>()
   const editable = current.status === 'draft'
+  useEffect(() => {
+    let active = true
+    void api.aiStatus().then(status => { if (active) setQuestionSafetyMax(status.question_safety_max) }).catch(() => {})
+    return () => { active = false }
+  }, [])
   useEffect(() => {
     const guard = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = '' } }
     const guardLink = (e: MouseEvent) => {
@@ -112,7 +122,7 @@ export function JobEditor({ job, candidates, onChanged }: { job: Job; candidates
       {dirty && <p className="field-hint mb-3">Unsaved changes</p>}
       {tab === 'brief' && <><div className="mb-4 flex flex-wrap gap-2">{editable && <><button className="btn-secondary" disabled={busy} onClick={analyze}><Sparkles size={16} />Analyze brief again</button>
         <button className="btn-primary" disabled={busy} onClick={generate}><Sparkles size={16} />Generate questions</button></>}</div>
-        <RequirementsForm value={form} disabled={!editable || busy} onChange={v => {
+        <RequirementsForm value={form} disabled={!editable || busy} questionSafetyMax={questionSafetyMax} onChange={v => {
           if (v.title !== form.title || v.brief !== form.brief) {
             v = { ...v, requirements: { ...v.requirements, rules: { ...v.requirements.rules,
               criteria: (v.requirements.rules.criteria ?? []).map(c => ({ ...c, approved: false })) } } }

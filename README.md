@@ -5,7 +5,7 @@ ScreenIQ turns hiring briefs into recruiter-reviewed screening flows. It combine
 ## Features
 
 - Extract and edit structured requirements, ambiguities and excluded criteria.
-- Generate, edit, reorder, preview and publish up to five screening questions.
+- Generate, edit, reorder, preview and publish a configurable number of screening questions per project.
 - Share candidate links, collect answers one at a time and resume saved applications.
 - Review rule outcomes, original answers and evidence-based qualitative observations.
 - Run three fictional Larkfield scenarios through the actual screening pipeline.
@@ -52,6 +52,12 @@ Open [ScreenIQ](http://localhost:5173). The API documentation is at [localhost:8
 Set `GROQ_API_KEY` in the root `.env` for live Groq calls. Keep that file local. `SCREENIQ_AI_MODE=groq` is the default. Set `SCREENIQ_AI_MODE=development` for offline examples and restart the backend. Development mode uses deterministic examples and generic scaffolding for unfamiliar briefs. Review and complete that scaffolding manually.
 
 `SCREENIQ_GROQ_MODEL` defaults to `openai/gpt-oss-20b`. `SCREENIQ_DATABASE_URL` defaults to `sqlite:///./screeniq.db`, relative to the backend working directory. `VITE_API_BASE_URL` controls the development API address. `SCREENIQ_FRONTEND_ORIGIN` sets the development frontend origin. `SCREENIQ_WEB_DIST` optionally points to a built frontend directory for combined hosting.
+
+New screening projects default to five questions. Recruiters can change the count per project. Set
+`SCREENIQ_QUESTION_SAFETY_MAX` to configure the system-wide generation ceiling. It defaults to 20
+and accepts values from 5 through 50. Restart the backend after changing it. Lowering the ceiling
+does not rewrite saved projects, but generation and edits above the new ceiling are rejected until
+the count is reduced or the ceiling is raised.
 
 ## Hosted deployment
 

@@ -16,6 +16,19 @@ def metadata() -> dict:
     return {"provider": settings.ai_mode, "model": settings.groq_model if settings.ai_mode == "groq" else None}
 
 
+def validate_generated_questions(result: GeneratedQuestions, requested: int):
+    if len(result.questions) != requested:
+        raise HTTPException(422, f"Expected exactly {requested} questions; received {len(result.questions)}.")
+    seen = set()
+    for question in result.questions:
+        texts = [field.label for field in question.fields] if question.answer_type == "structured" else [question.text]
+        for text in texts:
+            normalized = " ".join(re.findall(r"\w+", text.casefold()))
+            if normalized in seen:
+                raise HTTPException(422, "Generated questions contain duplicate prompts. Use distinct competencies.")
+            seen.add(normalized)
+
+
 def extract_brief(brief: str) -> ExtractedBrief:
     if settings.ai_mode == "development":
         result = development.extract(brief)
@@ -49,8 +62,11 @@ def extract_brief(brief: str) -> ExtractedBrief:
 
 def generate_questions(title: str, requirements: Requirements, feedback: str | None = None,
                        *, brief: str = "") -> GeneratedQuestions:
+    if requirements.max_questions > settings.question_safety_max:
+        raise HTTPException(422, f"Question count exceeds the system safety maximum of {settings.question_safety_max}.")
     if settings.ai_mode == "development":
         result = development.generate(requirements, title)
+        validate_generated_questions(result, requirements.max_questions)
     else:
         if not brief.strip():
             raise HTTPException(422, "Add a hiring brief before generating questions.")
@@ -71,10 +87,12 @@ def generate_questions(title: str, requirements: Requirements, feedback: str | N
             return value
 
         public_brief, _ = prepare_brief(brief)
-        data = {"title": redact(title), "brief": public_brief, "requirements": redact(public)}
+        data = {"title": redact(title), "brief": public_brief, "requirements": redact(public),
+                "requested_question_count": requirements.max_questions}
         if feedback:
             data['validation_feedback'] = feedback
         result = groq.request_json(QUESTIONS, data, GeneratedQuestions)
+        validate_generated_questions(result, requirements.max_questions)
         review_data = {key: value for key, value in data.items() if key != "validation_feedback"}
         review_data["questions"] = [
             question.model_dump(exclude_none=True, exclude_defaults=True)

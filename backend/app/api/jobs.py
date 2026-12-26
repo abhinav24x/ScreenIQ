@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models import Answer, Candidate, Job, Question, Report
 from app.schemas.screening import CandidateCreate, JobCreate, JobView, QuestionList, ScreeningInfo, SessionView, SubmitAnswer
-from app.services.screening import (get_candidate, get_job, publish_job, require_draft, session_view,
+from app.services.screening import (get_candidate, get_job, publish_job, require_draft, session_view, validate_question_limit,
                                     start_candidate, submit_candidate_answer, validate_questions)
 from app.services.evaluation import run_evaluation
 
@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api", tags=["screening"])
 
 @router.post("/jobs", response_model=JobView, status_code=status.HTTP_201_CREATED)
 def create_job(body: JobCreate, db: Session = Depends(get_db)):
+    validate_question_limit(body.requirements)
     job = Job(**body.model_dump())
     db.add(job)
     db.commit()
@@ -32,6 +33,7 @@ def read_job(job_id: str, db: Session = Depends(get_db)):
 
 @router.put("/jobs/{job_id}", response_model=JobView)
 def update_job(job_id: str, body: JobCreate, db: Session = Depends(get_db)):
+    validate_question_limit(body.requirements)
     job = get_job(db, job_id)
     require_draft(job)
     context_changed = body.title != job.title or body.brief != job.brief

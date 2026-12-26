@@ -1,4 +1,5 @@
 from app.schemas.screening import Requirements
+from math import isfinite
 
 
 def evaluate(requirements: Requirements, signals: dict[str, object], complete: bool) -> dict:
@@ -52,6 +53,28 @@ def evaluate(requirements: Requirements, signals: dict[str, object], complete: b
             languages = {part.strip().casefold() for part in language.split(",")}
             state = "pass" if rules.required_language.casefold() in languages else "fail"
         add("language", state, "Mandatory language check", {"language": language})
+
+    for criterion in rules.criteria:
+        key = f"criterion:{criterion.id}"
+        value = signals.get(key)
+        evidence = {key: value}
+        if value is None or (isinstance(value, str) and not value.strip()):
+            state, reason = "missing", "Criterion response is unavailable"
+        elif not criterion.approved or criterion.assessment == "review":
+            state, reason = "review", "Criterion requires recruiter review"
+        elif criterion.assessment == "confirmation":
+            if not isinstance(value, bool):
+                state, reason = "review", "Criterion response requires clarification"
+            else:
+                state = "pass" if value else "fail"
+                reason = "Recruiter-approved confirmation criterion"
+        else:
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or value < 0:
+                state, reason = "review", "Experience duration requires clarification"
+            else:
+                state = "pass" if value >= criterion.minimum_years else "fail"
+                reason = "Recruiter-approved experience threshold"
+        add(key, state, reason, evidence)
 
     states = {check["state"] for check in checks}
     if "fail" in states:

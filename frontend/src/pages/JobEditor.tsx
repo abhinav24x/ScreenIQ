@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Badge, errorMessage, Notice } from '../components/UI'
 import { Preview } from '../components/Preview'
 import { QuestionEditor } from '../components/QuestionEditor'
+import { EligibilityRules } from '../components/EligibilityRules'
 import { ShareScreening } from '../components/ShareScreening'
 import { api } from '../services/api'
 import { questionInput, type CandidateWithJob, type Job, type JobInput, type QuestionInput, type Requirements, type Rules } from '../types/screening'
@@ -43,16 +44,7 @@ function RequirementsForm({ value, onChange, disabled }: { value: JobInput; onCh
         <div><label className="label">Question limit</label><input className="input" type="number" min={1} max={5} value={r.max_questions} onChange={e => setR({ max_questions: Number(e.target.value) })} /></div>
         <label className="check-label"><input type="checkbox" checked={r.salary_requested} onChange={e => setR({ salary_requested: e.target.checked })} />Ask salary expectations</label></div>
     </section>
-    <section className="panel p-6"><h2 className="panel-title">Eligibility rules</h2><p className="muted mb-4">These settings drive deterministic checks. Leave uncertain thresholds empty for review.</p>
-      <div className="form-grid"><label className="check-label"><input type="checkbox" checked={r.rules.require_rotating_shifts} onChange={e => setRules({ require_rotating_shifts: e.target.checked })} />Require rotating shifts</label>
-        <label className="check-label"><input type="checkbox" checked={r.rules.require_weekends} onChange={e => setRules({ require_weekends: e.target.checked })} />Require weekends</label>
-        {(['min_experience_years', 'banking_min_years', 'salary_ceiling'] as const).map(key => <div key={key}><label className="label">{{ min_experience_years: 'Minimum experience (years)', banking_min_years: 'Banking exception (years)', salary_ceiling: 'Confidential salary ceiling' }[key]}</label>
-          <input type="number" min="0" step="any" className="input" value={r.rules[key] ?? ''} onChange={e => setRules({ [key]: number(e.target.value) })} /></div>)}
-        <div><label className="label">Fresher eligibility</label><select className="input" value={r.rules.allow_freshers === null ? '' : String(r.rules.allow_freshers)} onChange={e => setRules({ allow_freshers: e.target.value === '' ? null : e.target.value === 'true' })}>
-          <option value="">Needs review</option><option value="true">Allowed</option><option value="false">Not allowed</option></select></div>
-        <div><label className="label">Required language</label><input className="input" value={r.rules.required_language ?? ''} onChange={e => setRules({ required_language: e.target.value || null })} /></div>
-      </div>
-    </section>
+    <EligibilityRules rules={r.rules} onChange={rules => setR({ rules })} />
   </fieldset>
 }
 
@@ -120,10 +112,16 @@ export function JobEditor({ job, candidates, onChanged }: { job: Job; candidates
       {dirty && <p className="field-hint mb-3">Unsaved changes</p>}
       {tab === 'brief' && <><div className="mb-4 flex flex-wrap gap-2">{editable && <><button className="btn-secondary" disabled={busy} onClick={analyze}><Sparkles size={16} />Analyze brief again</button>
         <button className="btn-primary" disabled={busy} onClick={generate}><Sparkles size={16} />Generate questions</button></>}</div>
-        <RequirementsForm value={form} disabled={!editable || busy} onChange={v => { setForm(v); setDirty(true) }} /></>}
+        <RequirementsForm value={form} disabled={!editable || busy} onChange={v => {
+          if (v.title !== form.title || v.brief !== form.brief) {
+            v = { ...v, requirements: { ...v.requirements, rules: { ...v.requirements.rules,
+              criteria: (v.requirements.rules.criteria ?? []).map(c => ({ ...c, approved: false })) } } }
+          }
+          setForm(v); setDirty(true)
+        }} /></>}
       {tab === 'questions' && <><div className="section-heading mt-0"><div><h2>Screening questions</h2><p className="muted">{questions.length} of {form.requirements.max_questions} questions</p></div>
         {editable && <button className="btn-secondary" disabled={busy} onClick={generate}><Sparkles size={16} />Generate</button>}</div>
-        <QuestionEditor questions={questions} limit={form.requirements.max_questions} readOnly={!editable || busy} onChange={v => { setQuestions(v); setDirty(true) }} /></>}
+        <QuestionEditor questions={questions} rules={form.requirements.rules} limit={form.requirements.max_questions} readOnly={!editable || busy} onChange={v => { setQuestions(v); setDirty(true) }} /></>}
       {tab === 'candidates' && <CandidateTable candidates={candidates.filter(c => c.job_id === job.id)} />}
     </div>
     {preview && <Preview title={form.title} questions={questions} onClose={() => setPreview(false)} />}

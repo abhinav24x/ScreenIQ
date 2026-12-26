@@ -23,7 +23,12 @@ def extract_brief(brief: str) -> ExtractedBrief:
         public_brief, ceiling = prepare_brief(brief)
         result = groq.request_json(EXTRACTION, {"hiring_brief": public_brief}, ExtractedBrief)
         result.requirements.rules.salary_ceiling = ceiling
+        if result.requirements.rules.banking_min_years is not None:
+            result.requirements.rules.banking_min_years = None
+            result.requirements.ambiguities.append("Review the banking experience threshold as a job-specific criterion.")
     flag_age_criteria(result.requirements)
+    for criterion in result.requirements.rules.criteria:
+        criterion.approved = False
     if AGE_PATTERN.search(brief) and not result.requirements.inappropriate_criteria:
         result.requirements.inappropriate_criteria.append("Age-related criterion excluded from screening.")
     if re.search(r"\b(freshers?|graduates? without experience|no experience (?:is )?(?:required|needed))\b", brief, re.I) and re.search(

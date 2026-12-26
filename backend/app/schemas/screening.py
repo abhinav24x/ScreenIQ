@@ -1,14 +1,32 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictStr, model_validator
 
 SimpleType = Literal["yes_no", "multiple_choice", "numeric", "short_text", "long_text"]
 AnswerType = Literal["yes_no", "multiple_choice", "numeric", "short_text", "long_text", "structured"]
-Signal = Literal["general", "experience_years", "banking_experience", "rotating_shifts", "weekends", "salary", "language"]
+Signal = (Literal["general", "experience_years", "banking_experience", "rotating_shifts", "weekends", "salary", "language"]
+          | Annotated[str, Field(pattern=r"^criterion:[a-z][a-z0-9_]{0,23}$")])
 
 
 class Schema(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True, allow_inf_nan=False)
+
+
+class EligibilityCriterion(Schema):
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,23}$")
+    label: str = Field(min_length=1, max_length=100)
+    source_quote: str = Field(default="", max_length=500)
+    assessment: Literal["review", "confirmation", "minimum_years"] = "review"
+    minimum_years: float | None = Field(default=None, ge=0, le=80)
+    approved: bool = False
+
+    @model_validator(mode="after")
+    def check_threshold(self):
+        if self.assessment == "minimum_years" and self.minimum_years is None:
+            raise ValueError("A minimum-years criterion requires a threshold")
+        if self.assessment != "minimum_years" and self.minimum_years is not None:
+            raise ValueError("Only minimum-years criteria may have a threshold")
+        return self
 
 
 class RuleSettings(Schema):
@@ -19,6 +37,13 @@ class RuleSettings(Schema):
     allow_freshers: bool | None = None
     salary_ceiling: float | None = Field(default=None, gt=0)
     required_language: str | None = Field(default=None, max_length=100)
+    criteria: list[EligibilityCriterion] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def unique_criteria(self):
+        if len({item.id for item in self.criteria}) != len(self.criteria):
+            raise ValueError("Eligibility criterion IDs must be unique")
+        return self
 
 
 class Requirements(Schema):
@@ -111,7 +136,7 @@ class CandidateCreate(Schema):
 
 class SubmitAnswer(Schema):
     question_id: str
-    value: StrictBool | StrictFloat | StrictStr | dict[str, StrictBool | StrictFloat | StrictStr]
+    value: StrictBool | StrictFloat | StrictStr | None | dict[str, StrictBool | StrictFloat | StrictStr | None]
 
 
 class CandidateQuestion(Schema):
@@ -146,7 +171,7 @@ class SessionView(Schema):
 class SessionMessage(Schema):
     question_id: str
     question: str
-    answer: StrictBool | StrictFloat | StrictStr | dict[str, StrictBool | StrictFloat | StrictStr]
+    answer: StrictBool | StrictFloat | StrictStr | None | dict[str, StrictBool | StrictFloat | StrictStr | None]
     field_labels: dict[str, str] = Field(default_factory=dict)
 
 

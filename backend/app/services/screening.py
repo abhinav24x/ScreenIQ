@@ -31,6 +31,11 @@ def publish_job(job: Job):
     requirements = Requirements.model_validate(job.requirements)
     if requirements.ambiguities and not requirements.ambiguity_resolution.strip():
         raise HTTPException(422, "Record the recruiter's interpretation of the ambiguities before publishing")
+    brief = " ".join(job.brief.casefold().split())
+    for criterion in requirements.rules.criteria:
+        quote = " ".join(criterion.source_quote.casefold().split())
+        if not quote or quote not in brief:
+            raise HTTPException(422, f"Add a supporting excerpt from the hiring brief for {criterion.label}.")
     if not job.questions:
         raise HTTPException(422, "At least one question is required")
     questions = [QuestionInput.model_validate(q, from_attributes=True) for q in job.questions]
@@ -73,12 +78,19 @@ def validate_questions(job: Job, questions: list[QuestionInput], publishing: boo
         "rotating_shifts": {"yes_no"}, "weekends": {"yes_no"},
         "salary": {"numeric", "short_text"}, "language": {"short_text", "multiple_choice"},
     }
+    criteria = Requirements.model_validate(job.requirements).rules.criteria
+    for criterion in criteria:
+        types[f"criterion:{criterion.id}"] = {
+            "review": {"long_text", "short_text"},
+            "confirmation": {"yes_no"},
+            "minimum_years": {"numeric"},
+        }[criterion.assessment]
     for index, question in enumerate(questions):
         parts = question.fields if question.answer_type == "structured" else [question]
         for part in parts:
             if part.signal == "general":
                 continue
-            if part.signal in signals or part.answer_type not in types[part.signal]:
+            if part.signal in signals or part.signal not in types or part.answer_type not in types[part.signal]:
                 raise HTTPException(422, "Screening signals must be unique and use a compatible answer type")
             signals.add(part.signal)
         if question.branch:
@@ -96,6 +108,7 @@ def validate_questions(job: Job, questions: list[QuestionInput], publishing: boo
         if rules.rules.banking_min_years is not None: required.add("banking_experience")
         if rules.salary_requested or rules.rules.salary_ceiling is not None: required.add("salary")
         if rules.rules.required_language: required.add("language")
+        required.update(f"criterion:{criterion.id}" for criterion in criteria)
         unconditional = {part.signal for q in questions if q.branch is None
                          for part in (q.fields if q.answer_type == "structured" else [q])}
         if not required <= unconditional:
@@ -104,6 +117,8 @@ def validate_questions(job: Job, questions: list[QuestionInput], publishing: boo
 
 def valid_value(question: QuestionInput | Question, value: object) -> bool:
     kind = question.answer_type
+    if value is None and kind != "structured":
+        return True
     if kind == "structured":
         fields = question.fields
         if not isinstance(value, dict) or set(value) != {field["key"] if isinstance(field, dict) else field.key for field in fields}:

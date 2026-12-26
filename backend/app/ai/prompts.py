@@ -6,6 +6,11 @@ and propose a transparent interpretation in proposed_interpretation. Leave unres
 recruiter approves them. Leave ambiguity_resolution empty for recruiter entry. Four-week availability is preferred
 unless explicitly mandatory. Monetary amounts may be withheld. Leave salary_ceiling null for local handling. Set max_questions between 1 and 5.
 Use null for unknown thresholds. Configure rules only for explicit mandatory criteria or stated budget limits.
+For job-specific skills or experience, use rules.criteria with a unique short lowercase id, a label,
+and an exact source_quote from the brief. Default to assessment=review. Use confirmation or minimum_years
+only when the brief explicitly requires a verifiable yes/no or numeric threshold. Do not invent criteria.
+Set approved=false for every criterion. Only a recruiter can approve an automatic check.
+Do not populate the legacy banking_min_years field for new briefs. Use a sourced criterion instead.
 JSON schema follows:\n"""
 
 EVALUATION_PROMPT = """Interpret job-related open-ended responses for a human recruiter. Return JSON matching the schema.
@@ -31,6 +36,8 @@ for other questions without a rule signal. Signal types must match:
 experience_years=numeric, banking_experience=yes_no, rotating_shifts=yes_no, weekends=yes_no,
 salary=numeric or short_text, language=short_text or multiple_choice. Use banking_experience only for an
 explicit banking rule. Branches may refer only to earlier simple questions.
+For each rules.criteria entry use signal criterion:<id>. Use numeric for minimum_years,
+yes_no for confirmation, and long_text for review. Include each criterion unconditionally.
 Correct any validation_feedback from a previous attempt. Do not reuse other jobs' questions.
 JSON schema follows:
 """
@@ -46,5 +53,7 @@ what needs correction. For every approved question, provide its zero-based quest
 short quote from evidence_sources that supports it, and a rationale explaining the connection.
 Check every subquestion and field against that evidence. Reject unsupported requirements even if they
 are common in the industry. Do not rewrite questions or reveal confidential amounts.
+For each job-specific criterion, check that its source_quote actually supports its label, assessment
+and any numeric threshold. Reject criteria inferred from a title alone or contradicted by the brief.
 JSON schema follows:
 """

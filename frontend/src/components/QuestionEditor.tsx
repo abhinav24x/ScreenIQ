@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { emptyQuestion, type AnswerType, type QuestionField, type QuestionInput, type Signal, type SimpleType } from '../types/screening'
+import { emptyQuestion, type AnswerType, type QuestionField, type QuestionInput, type Rules, type Signal, type SimpleType } from '../types/screening'
 import { Notice } from './UI'
 
 const types: AnswerType[] = ['yes_no', 'multiple_choice', 'numeric', 'short_text', 'long_text', 'structured']
@@ -13,14 +13,18 @@ function SelectType({ value, onChange, simple = false }: { value: AnswerType; on
     {types.filter(t => !simple || t !== 'structured').map(t => <option value={t} key={t}>{typeLabel(t)}</option>)}
   </select>
 }
-function SelectSignal({ value, onChange }: { value: Signal; onChange: (v: Signal) => void }) {
+function SelectSignal({ value, rules, onChange }: { value: Signal; rules: Rules; onChange: (v: Signal) => void }) {
+  const available = signals.filter(s => s !== 'banking_experience' || rules.banking_min_years !== null)
   return <select className="input" value={value} onChange={e => onChange(e.target.value as Signal)}>
-    {signals.map(s => <option value={s} key={s}>{signalLabel(s)}</option>)}
+    {available.map(s => <option value={s} key={s}>{signalLabel(s)}</option>)}
+    {(rules.criteria ?? []).map(c => <option value={`criterion:${c.id}`} key={c.id}>{c.label}</option>)}
+    {!available.includes(value) && !(rules.criteria ?? []).some(c => value === `criterion:${c.id}`) &&
+      <option value={value}>Unconfigured signal · {value}</option>}
   </select>
 }
 const blankField = (index: number): QuestionField => ({ key: `field_${index + 1}`, label: '', answer_type: 'short_text', signal: 'general', options: [] })
 
-export function QuestionEditor({ questions, limit, onChange, readOnly }: { questions: QuestionInput[]; limit: number; onChange: (q: QuestionInput[]) => void; readOnly: boolean }) {
+export function QuestionEditor({ questions, rules, limit, onChange, readOnly }: { questions: QuestionInput[]; rules: Rules; limit: number; onChange: (q: QuestionInput[]) => void; readOnly: boolean }) {
   const [warning, setWarning] = useState('')
   function update(index: number, patch: Partial<QuestionInput>) {
     onChange(questions.map((q, i) => i === index ? { ...q, ...patch } : q))
@@ -64,14 +68,14 @@ export function QuestionEditor({ questions, limit, onChange, readOnly }: { quest
           answer_type: kind, signal: kind === 'structured' ? 'general' : q.signal,
           fields: kind === 'structured' ? (q.fields.length ? q.fields : [blankField(0), blankField(1)]) : [],
         })} /></div>
-          {q.answer_type !== 'structured' && <div><label className="label">Screening signal</label><SelectSignal value={q.signal} onChange={signal => update(i, { signal })} /></div>}</div>
+          {q.answer_type !== 'structured' && <div><label className="label">Screening signal</label><SelectSignal value={q.signal} rules={rules} onChange={signal => update(i, { signal })} /></div>}</div>
         {q.answer_type === 'multiple_choice' && <div className="mt-4"><label className="label">Options, one per line</label><textarea className="input" value={q.options.join('\n')} onChange={e => update(i, { options: e.target.value.split('\n') })} /></div>}
         {q.answer_type === 'structured' && <div className="mt-5 space-y-3"><p className="label">Grouped answer fields</p>
           {q.fields.map((f, j) => <div className="field-box" key={j}>
             <div className="form-grid"><div><label className="label">Field label</label><input className="input" value={f.label} onChange={e => updateField(i, j, { label: e.target.value })} /></div>
               <div><label className="label">Field key</label><input className="input" value={f.key} onChange={e => updateField(i, j, { key: e.target.value })} /></div>
               <div><label className="label">Type</label><SelectType simple value={f.answer_type} onChange={v => updateField(i, j, { answer_type: v as SimpleType })} /></div>
-              <div><label className="label">Signal</label><SelectSignal value={f.signal} onChange={signal => updateField(i, j, { signal })} /></div></div>
+              <div><label className="label">Signal</label><SelectSignal value={f.signal} rules={rules} onChange={signal => updateField(i, j, { signal })} /></div></div>
             {f.answer_type === 'multiple_choice' && <div className="mt-3"><label className="label">Options, one per line</label><textarea className="input" value={f.options.join('\n')} onChange={e => updateField(i, j, { options: e.target.value.split('\n') })} /></div>}
             <button className="text-link mt-3" disabled={q.fields.length <= 2} onClick={() => update(i, { fields: q.fields.filter((_, n) => n !== j) })}>Remove field</button>
           </div>)}

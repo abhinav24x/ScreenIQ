@@ -15,7 +15,8 @@ function remember(jobId: string, id: string | null) {
 }
 
 function formatAnswer(value: AnswerValue, labels: Record<string, string>) {
-  if (typeof value === 'object') return Object.entries(value).map(([k, v]) => `${labels[k] || k} · ${typeof v === 'boolean' ? v ? 'Yes' : 'No' : v}`).join('\n')
+  if (value === null) return 'Needs clarification'
+  if (typeof value === 'object') return Object.entries(value).map(([k, v]) => `${labels[k] || k} · ${v === null ? 'Needs clarification' : typeof v === 'boolean' ? v ? 'Yes' : 'No' : v}`).join('\n')
   return typeof value === 'boolean' ? value ? 'Yes' : 'No' : String(value)
 }
 

@@ -10,6 +10,9 @@ from app.models import Candidate, Job, Report
 
 def open_responses(job: Job, candidate: Candidate) -> list[dict]:
     answers = {a.question_id: a.value for a in candidate.answers}
+    review_signals = {f"criterion:{c['id']}" for c in job.requirements.get("rules", {}).get("criteria", [])
+                      if c.get("assessment", "review") == "review"}
+    open_signals = {"general", *review_signals}
     sources = []
     for question in job.questions:
         if question.id not in answers:
@@ -18,9 +21,9 @@ def open_responses(job: Job, candidate: Candidate) -> list[dict]:
         if question.answer_type == 'structured':
             for field in question.fields:
                 value = answer.get(field['key']) if isinstance(answer, dict) else None
-                if field['signal'] == 'general' and field['answer_type'] in ('short_text', 'long_text') and isinstance(value, str) and value.strip():
+                if field['signal'] in open_signals and field['answer_type'] in ('short_text', 'long_text') and isinstance(value, str) and value.strip():
                     sources.append({'source_id': f"{question.id}:{field['key']}", 'question': f"{question.text} — {field['label']}", 'answer': value})
-        elif question.signal == 'general' and question.answer_type in ('short_text', 'long_text') and isinstance(answer, str) and answer.strip():
+        elif question.signal in open_signals and question.answer_type in ('short_text', 'long_text') and isinstance(answer, str) and answer.strip():
             sources.append({'source_id': question.id, 'question': question.text, 'answer': answer})
     return sources
 

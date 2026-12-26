@@ -3,7 +3,8 @@ import { useState } from 'react'
 import type { PublicQuestion, QuestionInput, SimpleType } from '../types/screening'
 import { Modal } from './UI'
 
-export type AnswerValue = boolean | number | string | Record<string, boolean | number | string>
+type ScalarAnswer = boolean | number | string | null
+export type AnswerValue = ScalarAnswer | Record<string, ScalarAnswer>
 
 export function SimpleAnswer({ type, options, value, onChange, label }: { type: SimpleType; options: string[]; value: boolean | number | string; onChange: (v: boolean | number | string) => void; label: string }) {
   if (type === 'yes_no') return <select aria-label={label} required className="input" value={typeof value === 'boolean' ? String(value) : ''} onChange={e => onChange(e.target.value === 'true')}>
@@ -15,11 +16,19 @@ export function SimpleAnswer({ type, options, value, onChange, label }: { type: 
   return <input aria-label={label} required className="input" value={String(value)} onChange={e => onChange(e.target.value)} maxLength={10000} />
 }
 
+function AnswerField({ type, options, value, onChange, label }: { type: SimpleType; options: string[]; value: ScalarAnswer | undefined; onChange: (v: ScalarAnswer) => void; label: string }) {
+  return <div className="space-y-2">
+    {value !== null && <SimpleAnswer type={type} options={options} value={value ?? ''} onChange={onChange} label={label} />}
+    <label className="check-label"><input type="checkbox" checked={value === null}
+      onChange={e => onChange(e.target.checked ? null : '')} />Unable to answer / needs clarification</label>
+  </div>
+}
+
 export function QuestionAnswer({ question, onSubmit, disabled = false, submitLabel = 'Continue' }: {
   question: Pick<PublicQuestion, 'text' | 'answer_type' | 'options' | 'fields'>; onSubmit: (v: AnswerValue) => void; disabled?: boolean; submitLabel?: string
 }) {
-  const [value, setValue] = useState<boolean | number | string>('')
-  const [fields, setFields] = useState<Record<string, boolean | number | string>>({})
+  const [value, setValue] = useState<ScalarAnswer>('')
+  const [fields, setFields] = useState<Record<string, ScalarAnswer>>({})
   const [error, setError] = useState('')
   return <form onSubmit={e => {
     e.preventDefault()
@@ -28,8 +37,8 @@ export function QuestionAnswer({ question, onSubmit, disabled = false, submitLab
     setError(''); onSubmit(question.answer_type === 'structured' ? fields : value)
   }} className="space-y-4"><fieldset disabled={disabled} className="space-y-4">
     {question.answer_type === 'structured' ? question.fields.map(f => <div key={f.key}><p className="label">{f.label}</p>
-      <SimpleAnswer label={f.label} type={f.answer_type} options={f.options} value={fields[f.key] ?? ''} onChange={v => setFields(old => ({ ...old, [f.key]: v }))} /></div>) :
-      <SimpleAnswer label={question.text} type={question.answer_type} options={question.options} value={value} onChange={setValue} />}
+      <AnswerField label={f.label} type={f.answer_type} options={f.options} value={fields[f.key]} onChange={v => setFields(old => ({ ...old, [f.key]: v }))} /></div>) :
+      <AnswerField label={question.text} type={question.answer_type} options={question.options} value={value} onChange={setValue} />}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     <button className="btn-primary" type="submit">{disabled ? 'Saving…' : submitLabel} <ArrowRight size={16} /></button>
   </fieldset>

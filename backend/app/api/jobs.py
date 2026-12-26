@@ -34,6 +34,19 @@ def read_job(job_id: str, db: Session = Depends(get_db)):
 def update_job(job_id: str, body: JobCreate, db: Session = Depends(get_db)):
     job = get_job(db, job_id)
     require_draft(job)
+    context_changed = body.title != job.title or body.brief != job.brief
+    if context_changed:
+        if body.requirements.rules.banking_min_years is not None:
+            raise HTTPException(422, "Remove the legacy banking exception before changing the job context. Add a sourced criterion if applicable.")
+        for criterion in body.requirements.rules.criteria:
+            criterion.approved = False
+        rules = body.requirements.rules
+        if (rules.criteria or rules.min_experience_years is not None or rules.require_rotating_shifts
+                or rules.require_weekends or rules.required_language or rules.salary_ceiling is not None):
+            warning = "Job context changed. Review eligibility rules against the updated brief."
+            if warning not in body.requirements.ambiguities:
+                body.requirements.ambiguities.append(warning)
+            body.requirements.ambiguity_resolution = ""
     for key, value in body.model_dump().items():
         setattr(job, key, value)
     db.commit()

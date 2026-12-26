@@ -1,5 +1,6 @@
 from app.ai.contracts import ExtractedBrief, GeneratedQuestions
 from app.schemas.screening import Requirements
+from fastapi import HTTPException
 
 
 def extract(brief: str) -> ExtractedBrief:
@@ -28,16 +29,18 @@ def generate(requirements: Requirements, title: str = "this role") -> GeneratedQ
         fields.append(field("salary", "What is your salary expectation? Include currency and period.", "short_text", "salary"))
     if r.required_language:
         fields.append(field("language", "Which languages can you use professionally?", "short_text", "language"))
+    for criterion in r.criteria:
+        kind, label = {
+            "review": ("long_text", f"Describe your experience with {criterion.label}."),
+            "confirmation": ("yes_no", f"Do you meet this requirement: {criterion.label}?"),
+            "minimum_years": ("numeric", f"How many years of experience do you have with {criterion.label}?"),
+        }[criterion.assessment]
+        fields.append(field(f"c_{criterion.id}", label, kind, f"criterion:{criterion.id}"))
     questions = []
     if fields:
-        # Group related fields to leave room for open-ended questions.
-        if requirements.max_questions == 1:
-            groups = [fields]
-        else:
-            groups = [fields] if requirements.max_questions < 4 else [
-                group for group in ([f for f in fields if f["signal"] in {"experience_years", "banking_experience"}],
-                                    [f for f in fields if f["signal"] in {"rotating_shifts", "weekends"}],
-                                    [f for f in fields if f["signal"] in {"salary", "language"}]) if group]
+        groups = [fields[i:i + 8] for i in range(0, len(fields), 8)]
+        if len(groups) > requirements.max_questions:
+            raise HTTPException(422, "Increase the question limit to cover all configured criteria.")
         for group in groups:
             if len(group) == 1:
                 f = group[0]

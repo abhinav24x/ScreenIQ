@@ -1,6 +1,15 @@
 export type SimpleType = 'yes_no' | 'multiple_choice' | 'numeric' | 'short_text' | 'long_text'
 export type AnswerType = SimpleType | 'structured'
-export type Signal = 'general' | 'experience_years' | 'banking_experience' | 'rotating_shifts' | 'weekends' | 'salary' | 'language'
+export type Signal = 'general' | 'experience_years' | 'banking_experience' | 'rotating_shifts' | 'weekends' | 'salary' | 'language' | `criterion:${string}`
+
+export interface EligibilityCriterion {
+  id: string
+  label: string
+  source_quote: string
+  assessment: 'review' | 'confirmation' | 'minimum_years'
+  minimum_years: number | null
+  approved: boolean
+}
 
 export interface Rules {
   require_rotating_shifts: boolean
@@ -10,6 +19,7 @@ export interface Rules {
   allow_freshers: boolean | null
   salary_ceiling: number | null
   required_language: string | null
+  criteria: EligibilityCriterion[]
 }
 export interface Requirements {
   openings: number
@@ -67,7 +77,7 @@ export interface DemoResult { job_id: string; title: string; evaluation_provider
 export interface ScreeningInfo { id: string; title: string; company: string; location: string; question_count: number }
 export interface PublicField { key: string; label: string; answer_type: SimpleType; options: string[] }
 export interface PublicQuestion { id: string; text: string; answer_type: AnswerType; options: string[]; fields: PublicField[] }
-export interface SessionMessage { question_id: string; question: string; answer: boolean | number | string | Record<string, boolean | number | string>; field_labels: Record<string, string> }
+export interface SessionMessage { question_id: string; question: string; answer: boolean | number | string | null | Record<string, boolean | number | string | null>; field_labels: Record<string, string> }
 export interface ScreeningSession { id: string; job_id: string; job_title: string; status: 'in_progress' | 'complete'; answered: number; total: number; next_question: PublicQuestion | null; messages: SessionMessage[] }
 
 export const emptyQuestion = (): QuestionInput => ({ text: '', answer_type: 'long_text', options: [], signal: 'general', branch: null, fields: [] })

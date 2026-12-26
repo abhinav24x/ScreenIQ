@@ -1,9 +1,12 @@
 import re
+import json
+
+from fastapi import HTTPException
 
 from app.ai import development, groq
-from app.ai.contracts import ExtractedBrief, GeneratedQuestions
+from app.ai.contracts import ExtractedBrief, GeneratedQuestions, RelevanceReview
 from app.ai.brief_data import AMOUNT, prepare_brief
-from app.ai.prompts import EXTRACTION, QUESTIONS
+from app.ai.prompts import EXTRACTION, QUESTIONS, RELEVANCE
 from app.ai.responsible import AGE_PATTERN, check_questions, flag_age_criteria
 from app.core.config import settings
 from app.schemas.screening import Requirements
@@ -39,13 +42,20 @@ def extract_brief(brief: str) -> ExtractedBrief:
     return result
 
 
-def generate_questions(title: str, requirements: Requirements, feedback: str | None = None) -> GeneratedQuestions:
+def generate_questions(title: str, requirements: Requirements, feedback: str | None = None,
+                       *, brief: str = "") -> GeneratedQuestions:
     if settings.ai_mode == "development":
-        result = development.generate(requirements)
+        result = development.generate(requirements, title)
     else:
-        # The confidential ceiling and raw brief are never sent to question generation.
+        if not brief.strip():
+            raise HTTPException(422, "Add a hiring brief before generating questions.")
+        # Keep confidential amounts out of both generation and review.
         public = requirements.model_dump(exclude={"inappropriate_criteria", "ambiguities", "proposed_interpretation", "ambiguity_resolution"})
         public["rules"].pop("salary_ceiling", None)
+        public["rules"] = {
+            key: value for key, value in public["rules"].items()
+            if value is not None and not (key.startswith("require_") and value is False)
+        }
         def redact(value):
             if isinstance(value, str):
                 return AMOUNT.sub("[amount withheld]", value)
@@ -55,10 +65,30 @@ def generate_questions(title: str, requirements: Requirements, feedback: str | N
                 return {key: redact(item) for key, item in value.items()}
             return value
 
-        data = {"title": redact(title), "requirements": redact(public)}
+        public_brief, _ = prepare_brief(brief)
+        data = {"title": redact(title), "brief": public_brief, "requirements": redact(public)}
         if feedback:
             data['validation_feedback'] = feedback
         result = groq.request_json(QUESTIONS, data, GeneratedQuestions)
+        review_data = {key: value for key, value in data.items() if key != "validation_feedback"}
+        review_data["questions"] = [
+            question.model_dump(exclude_none=True, exclude_defaults=True)
+            for question in result.questions
+        ]
+        sources = [data["title"], data["brief"], json.dumps(data["requirements"]["rules"], ensure_ascii=False)]
+        for value in data["requirements"].values():
+            if isinstance(value, str) and value:
+                sources.append(value)
+            elif isinstance(value, list):
+                sources.extend(item for item in value if isinstance(item, str) and item)
+        review_data["evidence_sources"] = sources
+        review = groq.request_json(RELEVANCE, review_data, RelevanceReview)
+        if not review.acceptable or review.issues:
+            raise HTTPException(422, "Question relevance review failed. " +
+                                ("; ".join(review.issues) or "Review the brief and requirements."))
+        if (sorted(item.question_index for item in review.evidence) != list(range(len(result.questions)))
+                or any(not any(item.quote in source for source in sources) for item in review.evidence)):
+            raise HTTPException(422, "Question relevance review did not provide valid evidence for every question.")
     check_questions(result.questions, requirements.rules.salary_ceiling)
     return result
 

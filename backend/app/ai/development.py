@@ -1,27 +1,15 @@
 from app.ai.contracts import ExtractedBrief, GeneratedQuestions
-from app.schemas.screening import Requirements, RuleSettings
+from app.schemas.screening import Requirements
 
 
 def extract(brief: str) -> ExtractedBrief:
-    if "larkfield bank" in brief.casefold() and "customer service officer" in brief.casefold():
-        return ExtractedBrief(title="Customer Service Officer", company="Larkfield Bank", location="Singapore",
-            requirements=Requirements(openings=40, mandatory=["Rotating shifts including weekends", "English"],
-                preferred=["Mandarin", "Availability within four weeks"],
-                experience="Two years, one with banking experience, and freshers are all mentioned.",
-                availability="Within four weeks preferred", salary_requested=True, languages=["English", "Mandarin"],
-                behavioural=["Motivation", "Handling an angry customer"], max_questions=5,
-                ambiguities=["Experience thresholds conflict with acceptance of freshers."],
-                proposed_interpretation="Consider freshers in a separate entry-level category. Recruiter must approve the thresholds.",
-                inappropriate_criteria=["Age preference excluded from screening."],
-                rules=RuleSettings(require_rotating_shifts=True, require_weekends=True, salary_ceiling=3200,
-                                   required_language="English")))
     title = brief.splitlines()[0].strip()[:200] if brief.strip() else "Draft role"
     return ExtractedBrief(title=title, company="", location="", requirements=Requirements(
         ambiguities=["Development mode cannot reliably extract arbitrary briefs. Review and enter requirements manually."],
         proposed_interpretation="Replace the draft title and configure requirements before publishing."))
 
 
-def generate(requirements: Requirements) -> GeneratedQuestions:
+def generate(requirements: Requirements, title: str = "this role") -> GeneratedQuestions:
     r = requirements.rules
     fields = []
 
@@ -56,7 +44,10 @@ def generate(requirements: Requirements) -> GeneratedQuestions:
                 questions.append({"text": f["label"], "answer_type": f["answer_type"], "signal": f["signal"]})
             else:
                 questions.append({"text": "Please provide the following details.", "answer_type": "structured", "fields": group})
-    for text in ("What interests you about this role?", "Describe how you would handle a difficult situation relevant to this role."):
+    topics = [*requirements.mandatory, *requirements.preferred, *requirements.behavioural]
+    prompts = [f"Describe your experience with this requirement for {title}: {topic}" for topic in topics if topic.strip()]
+    prompts.append(f"What interests you about the {title} role?")
+    for text in prompts:
         if len(questions) < requirements.max_questions:
             questions.append({"text": text, "answer_type": "long_text"})
     return GeneratedQuestions.model_validate({"questions": questions})

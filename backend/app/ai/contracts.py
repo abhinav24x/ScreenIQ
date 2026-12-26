@@ -12,3 +12,15 @@ class ExtractedBrief(Schema):
 
 class GeneratedQuestions(Schema):
     questions: list[QuestionInput] = Field(min_length=1, max_length=5)
+
+
+class QuestionEvidence(Schema):
+    question_index: int = Field(ge=0, le=4)
+    quote: str = Field(min_length=1, max_length=500)
+    rationale: str = Field(min_length=1, max_length=500)
+
+
+class RelevanceReview(Schema):
+    acceptable: bool
+    issues: list[str] = Field(default_factory=list, max_length=10)
+    evidence: list[QuestionEvidence] = Field(default_factory=list, max_length=5)

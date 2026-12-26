@@ -76,14 +76,18 @@ def test_invalid_model_output(monkeypatch):
 
 
 def test_unrelated_groq_brief_and_generation(client, monkeypatch):
-    from app.ai.contracts import GeneratedQuestions
+    from app.ai.contracts import GeneratedQuestions, QuestionEvidence, RelevanceReview
     monkeypatch.setattr(settings, "ai_mode", "groq")
     extracted = ExtractedBrief(title="Marine Biologist", company="Ocean Lab", location="Perth",
                               requirements=Requirements(preferred=["Field surveys"], behavioural=["Research collaboration"]))
     generated = GeneratedQuestions.model_validate({"questions": [
         {"text": "Describe your field survey experience.", "answer_type": "long_text"},
         {"text": "How do you collaborate on research?", "answer_type": "long_text"}]})
-    with patch("app.ai.service.groq.request_json", side_effect=[extracted, generated]):
+    review = RelevanceReview(acceptable=True, evidence=[
+        QuestionEvidence(question_index=i, quote="field survey experience", rationale="Relevant to the brief.")
+        for i in range(2)
+    ])
+    with patch("app.ai.service.groq.request_json", side_effect=[extracted, generated, review]):
         response = client.post("/api/briefs/analyze", json={"brief": "Hire a marine biologist in Perth with field survey experience."})
         assert response.status_code == 201
         job_id = response.json()["job"]["id"]

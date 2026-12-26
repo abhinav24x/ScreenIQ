@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 
-from app.ai.development import extract
+from app.ai.contracts import ExtractedBrief
+from app.schemas.screening import Requirements, RuleSettings
 from app.models import Job, Question
 from app.schemas.screening import QuestionInput
 from app.services.evaluation import run_evaluation
@@ -54,9 +55,23 @@ PROFILES = [
 ]
 
 
+def extract_demo() -> ExtractedBrief:
+    return ExtractedBrief(title="Customer Service Officer", company="Larkfield Bank", location="Singapore",
+        requirements=Requirements(openings=40, mandatory=["Rotating shifts including weekends", "English"],
+            preferred=["Mandarin", "Availability within four weeks"],
+            experience="Two years, one with banking experience, and freshers are all mentioned.",
+            availability="Within four weeks preferred", salary_requested=True, languages=["English", "Mandarin"],
+            behavioural=["Motivation", "Handling an angry customer"], max_questions=5,
+            ambiguities=["Experience thresholds conflict with acceptance of freshers."],
+            proposed_interpretation="Consider freshers in a separate entry-level category. Recruiter must approve the thresholds.",
+            inappropriate_criteria=["Age preference excluded from screening."],
+            rules=RuleSettings(require_rotating_shifts=True, require_weekends=True, salary_ceiling=3200,
+                               required_language="English")))
+
+
 def run_larkfield_demo(db: Session) -> dict:
     # The fictional recruiter has explicitly resolved the conflicting experience criteria.
-    extracted = extract(LARKFIELD_BRIEF)
+    extracted = extract_demo()
     rules = extracted.requirements.rules
     rules.min_experience_years = 2
     rules.banking_min_years = 1

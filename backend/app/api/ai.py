@@ -58,7 +58,7 @@ def generate_for_job(job_id: str, db: Session = Depends(get_db)):
     feedback = None
     for attempt in range(3):
         try:
-            result = generate_questions(job.title, requirements, feedback)
+            result = generate_questions(job.title, requirements, feedback, brief=job.brief)
             validate_questions(job, result.questions, publishing=True)
             break
         except HTTPException as exc:

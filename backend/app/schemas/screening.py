@@ -130,6 +130,7 @@ class JobView(Schema):
     requirements: Requirements
     status: str
     is_demo: bool = False
+    created_at: datetime
     questions: list[QuestionView]
 
 

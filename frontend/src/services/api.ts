@@ -58,6 +58,7 @@ export const api = {
       ...candidate,
       jobTitle: job.title,
       isDemo: job.is_demo,
+      jobCreatedAt: job.created_at,
       questionFieldLabels: Object.fromEntries((job.questions || []).map(question => [
         question.id, Object.fromEntries((question.fields || []).map(field => [field.key, field.label])),
       ])),

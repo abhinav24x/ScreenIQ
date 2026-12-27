@@ -129,7 +129,9 @@ def candidate_summary(candidate: Candidate, db: Session) -> dict:
         if integrity is not None:
             result['integrity'] = integrity
     return {"id": candidate.id, "name": candidate.name, "job_id": candidate.job_id,
-            "status": candidate.status, "report": result}
+            "status": candidate.status, "created_at": candidate.created_at,
+            "submitted_at": report.created_at if report and candidate.status == "complete" else None,
+            "report": result}
 
 
 @router.get("/jobs/{job_id}/candidates")

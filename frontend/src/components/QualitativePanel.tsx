@@ -20,7 +20,7 @@ export function QualitativePanel({ candidate, mode, onEvaluated }: {
     catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
   const run = () => mode?.provider === 'development' ? void evaluate() : setConfirm(true)
-  return <section className="panel p-6"><div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+  return <section id="answer-relevance" className="panel p-6"><div className="mb-4 flex flex-wrap items-start justify-between gap-3">
     <div><h2 className="panel-title mb-1"><Brain size={19} />Qualitative assessment</h2><p className="muted">Evidence from open-ended responses for recruiter review.</p></div>
     {report?.status !== 'not_applicable' && <button className="btn-secondary" disabled={busy || !mode} onClick={run}>
       <RefreshCw size={16} />{busy ? 'Evaluating…' : report?.status === 'complete' ? 'Run again' : 'Evaluate responses'}</button>}

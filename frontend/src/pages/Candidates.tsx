@@ -43,6 +43,8 @@ export function CandidateDetail({ candidate, mode, onChanged }: { candidate: Can
   const [error, setError] = useState('')
   const current = evaluated || candidate
   const report = current.report
+  const checks = Array.isArray(report?.checks) ? report.checks : []
+  const responses = Array.isArray(report?.responses) ? report.responses : []
   async function checkCompletion() {
     setChecking(true); setError('')
     try { setEvaluated(await api.checkCompletion(candidate.id)); onChanged() }
@@ -57,7 +59,7 @@ export function CandidateDetail({ candidate, mode, onChanged }: { candidate: Can
         <div className="summary-grid"><div className="field-box"><p className="field-hint">Outcome</p><strong>{outcomeLabel(report.outcome)}</strong></div>
           <div className="field-box"><p className="field-hint">Completion</p><strong>{report.completion ? `${report.completion.percentage}%` : 'Unavailable'}</strong></div>
           <div className="field-box"><p className="field-hint">Answer relevance</p><strong>{report.qualitative?.relevance_score !== undefined ? `${report.qualitative.relevance_score}%` : report.qualitative?.status === 'pending' ? 'Pending review' : 'Unavailable'}</strong></div>
-          <div className="field-box"><p className="field-hint">Checks to review</p><strong>{report.checks.filter(c => c.state === 'review' || c.state === 'missing').length}</strong></div></div>
+          <div className="field-box"><p className="field-hint">Checks to review</p><strong>{checks.filter(c => c.state === 'review' || c.state === 'missing').length}</strong></div></div>
       </section>
       <section className="panel p-6"><h2 className="panel-title">Screening completion</h2>
         {report.completion ? <p className="muted mb-3">{report.completion.answered} of {report.completion.total} answered · {report.completion.percentage}% complete · Minimum {report.completion.minimum_percent}%</p>
@@ -68,13 +70,13 @@ export function CandidateDetail({ candidate, mode, onChanged }: { candidate: Can
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(report.facts).map(([key, value]) => <div className="field-box" key={key}>
           <p className="field-hint capitalize">{key.replace(/_/g, ' ')}</p><strong className="text-sm text-[#294332]">{typeof value === 'boolean' ? value ? 'Yes' : 'No' : String(value)}</strong></div>)}</div></section>}
       <section className="panel p-6"><h2 className="panel-title"><FileSearch size={19} />Eligibility checks</h2><p className="muted mb-4">Rule-based checks for recruiter review. Final decisions remain with the recruiter.</p>
-        {report.checks.length ? report.checks.map((check, i) => <div className="check-row" key={i}><div><strong>{check.rule.replace(/_/g, ' ')}</strong><p className="muted">{check.reason}</p>
+        {checks.length ? checks.map((check, i) => <div className="check-row" key={i}><div><strong>{check.rule.replace(/_/g, ' ')}</strong><p className="muted">{check.reason}</p>
           <p className="evidence">Evidence · {Object.entries(check.evidence).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v ?? 'Not provided')}`).join(' · ')}</p></div>
           <Badge tone={check.state === 'pass' ? 'green' : check.state === 'fail' ? 'red' : 'amber'}>{check.state}</Badge></div>) : <p className="muted">No mandatory checks configured.</p>}
       </section>
-      <IntegrityPanel integrity={report.integrity} responses={report.responses} />
+      <IntegrityPanel integrity={report.integrity} responses={responses} />
       <QualitativePanel candidate={current} mode={mode} onEvaluated={c => { setEvaluated(c); onChanged() }} />
-      <section className="panel p-6"><h2 className="panel-title">Original responses</h2>{report.responses.map(r => {
+      <section className="panel p-6"><h2 className="panel-title">Original responses</h2>{responses.map(r => {
         const labels = candidate.questionFieldLabels[r.question_id] || {}
         const grouped = r.answer !== null && typeof r.answer === 'object' && !Array.isArray(r.answer)
         return <div className="check-row" key={r.question_id}><div className="w-full"><strong>{r.question}</strong>

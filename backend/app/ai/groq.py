@@ -1,4 +1,5 @@
 import json
+import logging
 from typing import TypeVar
 
 import httpx
@@ -8,6 +9,46 @@ from pydantic import BaseModel, ValidationError
 from app.core.config import settings
 
 T = TypeVar("T", bound=BaseModel)
+logger = logging.getLogger(__name__)
+GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+
+# Provider error bodies can echo prompts or generated content. Log only known
+# classifications and fixed descriptions of recognized messages.
+ERROR_TYPES = {"invalid_request_error", "authentication_error", "permission_error",
+               "rate_limit_error", "server_error", "api_error"}
+ERROR_CODES = {"json_validate_failed", "model_not_found", "invalid_api_key",
+               "rate_limit_exceeded", "context_length_exceeded", "invalid_request_error"}
+MESSAGE_DESCRIPTIONS = (
+    ("failed to generate json", "Failed to generate JSON"),
+    ("generated json does not match", "Generated JSON does not match the expected schema"),
+    ("maximum context length", "Maximum context length exceeded"),
+    ("context length", "Context length error"),
+    ("model not found", "Model not found"),
+    ("does not exist", "Requested resource does not exist"),
+    ("invalid api key", "Invalid API key"),
+    ("rate limit", "Rate limit exceeded"),
+    ("too large", "Request too large"),
+    ("permission", "Permission denied"),
+)
+
+
+def error_details(response: httpx.Response) -> tuple[str, str, str]:
+    try:
+        body = response.json()
+        error = body.get("error", {}) if isinstance(body, dict) else {}
+        if not isinstance(error, dict):
+            error = {}
+    except ValueError:
+        error = {}
+    error_type = error.get("type")
+    code = error.get("code")
+    message = error.get("message")
+    description = "Provider message withheld (unrecognized format)"
+    if isinstance(message, str):
+        lowered = message.casefold()
+        description = next((label for phrase, label in MESSAGE_DESCRIPTIONS if phrase in lowered), description)
+    return (error_type if isinstance(error_type, str) and error_type in ERROR_TYPES else "unknown",
+            code if isinstance(code, str) and code in ERROR_CODES else "unknown", description)
 
 
 def request_json(instructions: str, data: dict, schema: type[T]) -> T:
@@ -20,7 +61,7 @@ def request_json(instructions: str, data: dict, schema: type[T]) -> T:
     for attempt in range(2):
         try:
             response = httpx.post(
-                "https://api.groq.com/openai/v1/chat/completions",
+                GROQ_ENDPOINT,
                 headers={"Authorization": f"Bearer {key}"},
                 json={"model": settings.groq_model, "messages": messages,
                       "response_format": {"type": "json_object"}, "temperature": 0.2},
@@ -28,6 +69,11 @@ def request_json(instructions: str, data: dict, schema: type[T]) -> T:
             )
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
+            error_type, code, message = error_details(exc.response)
+            logger.warning(
+                "Groq request failed status=%s type=%s code=%s model=%s endpoint=%s message=%s",
+                exc.response.status_code, error_type, code, settings.groq_model, GROQ_ENDPOINT, message,
+            )
             raise HTTPException(503, f"Groq returned HTTP {exc.response.status_code}. Check the model, key or quota.") from None
         except httpx.RequestError:
             raise HTTPException(503, "Could not reach Groq. Try again later.") from None

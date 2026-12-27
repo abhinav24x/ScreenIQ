@@ -75,6 +75,46 @@ def test_invalid_model_output(monkeypatch):
     assert post.call_count == 2
 
 
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 413, 429, 500, 503])
+def test_groq_http_errors_log_safe_diagnostics(monkeypatch, caplog, status):
+    import httpx
+    from pydantic import SecretStr
+
+    monkeypatch.setattr(settings, "groq_api_key", SecretStr("private-test-key"))
+    response = httpx.Response(status, request=httpx.Request("POST", "https://example.com"),
+        json={"error": {"type": "invalid_request_error", "code": "json_validate_failed",
+                        "message": "Failed to generate JSON. private-test-key private interview text",
+                        "failed_generation": "private interview text"}})
+    with patch("app.ai.groq.httpx.post", return_value=response) as post:
+        with pytest.raises(HTTPException) as exc:
+            request_json("Return JSON", {"answer": "private interview text"}, ExtractedBrief)
+    assert exc.value.status_code == 503
+    assert f"status={status}" in caplog.text
+    assert "type=invalid_request_error" in caplog.text
+    assert "code=json_validate_failed" in caplog.text
+    assert "message=Failed to generate JSON" in caplog.text
+    assert "endpoint=https://api.groq.com/openai/v1/chat/completions" in caplog.text
+    assert "private-test-key" not in caplog.text
+    assert "private interview text" not in caplog.text
+    assert post.call_count == 1
+
+
+def test_groq_unrecognized_error_body_is_not_logged(monkeypatch, caplog):
+    import httpx
+    from pydantic import SecretStr
+
+    monkeypatch.setattr(settings, "groq_api_key", SecretStr("private-test-key"))
+    response = httpx.Response(400, request=httpx.Request("POST", "https://example.com"),
+        json={"error": {"type": "private-test-key", "code": "private interview text",
+                        "message": "private interview text"}})
+    with patch("app.ai.groq.httpx.post", return_value=response):
+        with pytest.raises(HTTPException):
+            request_json("Return JSON", {}, ExtractedBrief)
+    assert "message=Provider message withheld" in caplog.text
+    assert "private-test-key" not in caplog.text
+    assert "private interview text" not in caplog.text
+
+
 def test_unrelated_groq_brief_and_generation(client, monkeypatch):
     from app.ai.contracts import GeneratedQuestions, QuestionEvidence, RelevanceReview
     monkeypatch.setattr(settings, "ai_mode", "groq")

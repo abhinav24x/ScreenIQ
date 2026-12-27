@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pydantic import SecretStr
 
 from app.ai.contracts import ExtractedBrief
-from app.ai.gemini import fallback_request, request_json as gemini_request
+from app.ai.gemini import fallback_request, provider_json_schema, request_json as gemini_request
 from app.ai.groq import GroqHTTPException
 from app.ai.groq import request_json as groq_request
 from app.core.config import settings
@@ -112,7 +112,9 @@ def test_gemini_request_uses_provider_json_schema(monkeypatch):
     assert result.title == 'Analyst'
     payload = post.call_args.kwargs['json']
     assert payload['generationConfig']['responseMimeType'] == 'application/json'
-    assert payload['generationConfig']['responseJsonSchema'] == ExtractedBrief.model_json_schema()
+    output_schema = payload['generationConfig']['responseJsonSchema']
+    assert output_schema == provider_json_schema(ExtractedBrief)
+    assert 'maxItems' not in str(output_schema) and 'minItems' not in str(output_schema)
     assert payload['generationConfig']['maxOutputTokens'] == 4096
 
 

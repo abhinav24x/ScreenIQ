@@ -20,17 +20,31 @@ GEMINI_ERROR_STATUSES = {
 }
 
 
+def provider_json_schema(schema: type[BaseModel]) -> dict:
+    """Keep the constrained-decoding schema small; Pydantic enforces omitted bounds locally."""
+    def simplify(value):
+        if isinstance(value, dict):
+            return {key: simplify(item) for key, item in value.items()
+                    if key not in {'minItems', 'maxItems'}}
+        if isinstance(value, list):
+            return [simplify(item) for item in value]
+        return value
+
+    return simplify(schema.model_json_schema())
+
+
 def request_json(instructions: str, data: dict, schema: type[T]) -> T:
     key = settings.gemini_api_key.get_secret_value().strip()
     if not key:
         raise HTTPException(503, 'Gemini fallback is unavailable because GEMINI_API_KEY is not configured.')
     endpoint = GEMINI_ENDPOINT.format(model=settings.gemini_model)
+    output_schema = provider_json_schema(schema)
     payload = {
-        'systemInstruction': {'parts': [{'text': instructions + json.dumps(schema.model_json_schema())}]},
+        'systemInstruction': {'parts': [{'text': instructions + json.dumps(output_schema)}]},
         'contents': [{'role': 'user', 'parts': [{'text': json.dumps(data, ensure_ascii=False)}]}],
         'generationConfig': {
             'responseMimeType': 'application/json',
-            'responseJsonSchema': schema.model_json_schema(),
+            'responseJsonSchema': output_schema,
             'maxOutputTokens': 4096,
             'temperature': 0.2,
         },

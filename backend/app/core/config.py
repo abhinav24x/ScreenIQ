@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./screeniq.db"
     ai_mode: Literal["groq", "development"] = "groq"
     groq_model: str = "openai/gpt-oss-20b"
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     question_safety_max: int = Field(default=20, ge=DEFAULT_QUESTION_COUNT, le=HARD_QUESTION_MAX)
     min_completion_percent: int = Field(default=60, ge=1, le=100)
     integrity_fast_seconds: float = Field(default=5, gt=0)

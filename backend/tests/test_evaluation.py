@@ -8,9 +8,9 @@ from app.core.config import settings
 from test_screening import client
 
 
-def evaluation_payload(source_id, quote='I would listen first'):
+def evaluation_payload(source_index, quote='I would listen first'):
     return {'assessments': [{
-        'source_id': source_id,
+        'source_index': source_index,
         'relevance': 'relevant', 'relevance_reason': 'It addresses the question with a relevant action.',
         'qualities': [{'quality': 'empathy', 'assessment': 'Listening is described.',
                        'evidence': [quote], 'support': 'supported'}],
@@ -23,22 +23,46 @@ def evaluation_payload(source_id, quote='I would listen first'):
 def test_evidence_must_match(monkeypatch):
     monkeypatch.setattr(settings, 'ai_mode', 'groq')
     sources = [{'source_id': 'q1', 'question': 'How would you respond?', 'answer': 'I would listen first.'}]
-    with patch('app.ai.evaluation.groq.request_json', return_value=Evaluation.model_validate(evaluation_payload('q1', 'Invented quote'))):
+    invalid = Evaluation.model_validate(evaluation_payload(0, 'Invented quote'))
+    with patch('app.ai.evaluation.gemini.fallback_request_with_provider',
+               return_value=(invalid, 'gemini', 'test-model')):
         with pytest.raises(HTTPException) as exc:
             evaluate_answers(sources)
     assert exc.value.status_code == 502
-    with patch('app.ai.evaluation.groq.request_json', return_value=Evaluation.model_validate(evaluation_payload('q1'))):
-        assert evaluate_answers(sources)['assessments'][0]['qualities'][0]['evidence'] == ['I would listen first']
+    valid = Evaluation.model_validate(evaluation_payload(0))
+    with patch('app.ai.evaluation.gemini.fallback_request_with_provider',
+               return_value=(valid, 'gemini', 'test-model')):
+        result = evaluate_answers(sources)
+    assert result['assessments'][0]['source_id'] == 'q1'
+    assert result['assessments'][0]['qualities'][0]['evidence'] == ['I would listen first']
 
 
 def test_duplicate_or_missing_sources_rejected(monkeypatch):
     monkeypatch.setattr(settings, 'ai_mode', 'groq')
     sources = [{'source_id': 'q1', 'question': 'Question', 'answer': 'I would listen first.'}]
-    payload = evaluation_payload('q2')
-    with patch('app.ai.evaluation.groq.request_json', return_value=Evaluation.model_validate(payload)):
+    payload = evaluation_payload(1)
+    with patch('app.ai.evaluation.gemini.fallback_request_with_provider',
+               return_value=(Evaluation.model_validate(payload), 'gemini', 'test-model')):
         with pytest.raises(HTTPException) as exc:
             evaluate_answers(sources)
     assert exc.value.status_code == 502
+
+
+def test_duplicate_assessment_indexes_retry_once_then_map_to_sources(monkeypatch):
+    monkeypatch.setattr(settings, 'ai_mode', 'groq')
+    sources = [{'source_id': 'q1', 'question': 'Question one?', 'answer': 'First answer.'},
+               {'source_id': 'q2', 'question': 'Question two?', 'answer': 'Second answer.'}]
+    duplicate = Evaluation.model_validate({'assessments': [
+        evaluation_payload(0)['assessments'][0], evaluation_payload(0)['assessments'][0]]})
+    complete = Evaluation.model_validate({'assessments': [
+        evaluation_payload(0, 'First answer')['assessments'][0],
+        {**evaluation_payload(0, 'Second answer')['assessments'][0], 'source_index': 1}]})
+    with patch('app.ai.evaluation.gemini.fallback_request_with_provider',
+               side_effect=[(duplicate, 'gemini', 'test-model'), (complete, 'gemini', 'test-model')]) as model:
+        result = evaluate_answers(sources)
+    assert model.call_count == 2
+    assert 'validation_feedback' in model.call_args.args[1]
+    assert [item['source_id'] for item in result['assessments']] == ['q1', 'q2']
 
 
 def test_evaluation_pipeline_preserves_failed_rule(client, monkeypatch):

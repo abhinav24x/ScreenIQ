@@ -12,6 +12,14 @@ T = TypeVar("T", bound=BaseModel)
 logger = logging.getLogger(__name__)
 GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 
+
+class GroqHTTPException(HTTPException):
+    """Compatibility HTTP error carrying safe fallback classification."""
+    def __init__(self, status_code: int, detail: str, retryable: bool, provider_status: int | None = None):
+        super().__init__(status_code=status_code, detail=detail)
+        self.retryable = retryable
+        self.provider_status = provider_status
+
 # Provider error bodies can echo prompts or generated content. Log only known
 # classifications and fixed descriptions of recognized messages.
 ERROR_TYPES = {"invalid_request_error", "authentication_error", "permission_error",
@@ -74,9 +82,11 @@ def request_json(instructions: str, data: dict, schema: type[T]) -> T:
                 "Groq request failed status=%s type=%s code=%s model=%s endpoint=%s message=%s",
                 exc.response.status_code, error_type, code, settings.groq_model, GROQ_ENDPOINT, message,
             )
-            raise HTTPException(503, f"Groq returned HTTP {exc.response.status_code}. Check the model, key or quota.") from None
-        except httpx.RequestError:
-            raise HTTPException(503, "Could not reach Groq. Try again later.") from None
+            status = exc.response.status_code
+            raise GroqHTTPException(503, f"Groq returned HTTP {status}. Check the model, key or quota.",
+                                    status == 429 or status >= 500, provider_status=status) from None
+        except httpx.RequestError as exc:
+            raise GroqHTTPException(503, "Could not reach Groq. Try again later.", True) from exc
         try:
             content = response.json()["choices"][0]["message"]["content"]
             return schema.model_validate_json(content)

@@ -20,6 +20,8 @@ class BriefInput(Schema):
 class DraftResult(Schema):
     provider: str
     model: str | None
+    fallback_provider: str | None = None
+    fallback_model: str | None = None
     job: JobView
 
 

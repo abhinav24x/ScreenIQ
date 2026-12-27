@@ -3,7 +3,7 @@ import json
 
 from fastapi import HTTPException
 
-from app.ai import development, groq
+from app.ai import development, groq, gemini
 from app.ai.contracts import ExtractedBrief, GeneratedQuestions, RelevanceReview
 from app.ai.brief_data import AMOUNT, prepare_brief
 from app.ai.prompts import EXTRACTION, QUESTIONS, RELEVANCE
@@ -13,7 +13,13 @@ from app.schemas.screening import Requirements
 
 
 def metadata() -> dict:
-    return {"provider": settings.ai_mode, "model": settings.groq_model if settings.ai_mode == "groq" else None}
+    return {"provider": settings.ai_mode, "model": settings.groq_model if settings.ai_mode == "groq" else None,
+            "fallback_provider": "gemini" if settings.ai_mode == "groq" else None,
+            "fallback_model": settings.gemini_model if settings.ai_mode == "groq" else None}
+
+
+def request_json(instructions: str, data: dict, schema):
+    return gemini.fallback_request(instructions, data, schema) if settings.ai_mode == "groq" else groq.request_json(instructions, data, schema)
 
 
 def validate_generated_questions(result: GeneratedQuestions, requested: int):
@@ -34,7 +40,7 @@ def extract_brief(brief: str) -> ExtractedBrief:
         result = development.extract(brief)
     else:
         public_brief, ceiling = prepare_brief(brief)
-        result = groq.request_json(EXTRACTION, {"hiring_brief": public_brief}, ExtractedBrief)
+        result = request_json(EXTRACTION, {"hiring_brief": public_brief}, ExtractedBrief)
         result.requirements.rules.salary_ceiling = ceiling
         if result.requirements.rules.banking_min_years is not None:
             result.requirements.rules.banking_min_years = None
@@ -91,7 +97,7 @@ def generate_questions(title: str, requirements: Requirements, feedback: str | N
                 "requested_question_count": requirements.max_questions}
         if feedback:
             data['validation_feedback'] = feedback
-        result = groq.request_json(QUESTIONS, data, GeneratedQuestions)
+        result = request_json(QUESTIONS, data, GeneratedQuestions)
         validate_generated_questions(result, requirements.max_questions)
         review_data = {key: value for key, value in data.items() if key != "validation_feedback"}
         review_data["questions"] = [
@@ -105,7 +111,7 @@ def generate_questions(title: str, requirements: Requirements, feedback: str | N
             elif isinstance(value, list):
                 sources.extend(item for item in value if isinstance(item, str) and item)
         review_data["evidence_sources"] = sources
-        review = groq.request_json(RELEVANCE, review_data, RelevanceReview)
+        review = request_json(RELEVANCE, review_data, RelevanceReview)
         if not review.acceptable or review.issues:
             raise HTTPException(422, "Question relevance review failed. " +
                                 ("; ".join(review.issues) or "Review the brief and requirements."))

@@ -1,0 +1,81 @@
+"""Gemini JSON adapter. Called only by provider fallback."""
+import json
+import logging
+from typing import TypeVar
+
+import httpx
+from fastapi import HTTPException
+from pydantic import BaseModel, ValidationError
+
+from app.core.config import settings
+from app.ai.groq import GroqHTTPException
+
+T = TypeVar('T', bound=BaseModel)
+logger = logging.getLogger(__name__)
+GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
+
+
+def request_json(instructions: str, data: dict, schema: type[T]) -> T:
+    key = settings.gemini_api_key.get_secret_value().strip()
+    if not key:
+        raise HTTPException(503, 'Gemini fallback is unavailable because GEMINI_API_KEY is not configured.')
+    endpoint = GEMINI_ENDPOINT.format(model=settings.gemini_model)
+    payload = {
+        'systemInstruction': {'parts': [{'text': instructions + json.dumps(schema.model_json_schema())}]},
+        'contents': [{'role': 'user', 'parts': [{'text': json.dumps(data, ensure_ascii=False)}]}],
+        'generationConfig': {'responseMimeType': 'application/json', 'temperature': 0.2},
+    }
+    try:
+        response = httpx.post(endpoint, headers={'x-goog-api-key': key}, json=payload, timeout=60.0)
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        logger.warning('Gemini fallback failed status=%s model=%s', status, settings.gemini_model)
+        raise HTTPException(503, f'Gemini fallback returned HTTP {status}. Check Gemini configuration or availability.') from None
+    except httpx.RequestError:
+        logger.warning('Gemini fallback failed reason=connection_or_timeout model=%s', settings.gemini_model)
+        raise HTTPException(503, 'Gemini fallback could not be reached. Try again later.') from None
+    try:
+        content = response.json()['candidates'][0]['content']['parts'][0]['text']
+        return schema.model_validate_json(content)
+    except (ValueError, KeyError, IndexError, TypeError, ValidationError):
+        logger.warning('Gemini fallback returned invalid structured response model=%s', settings.gemini_model)
+        raise HTTPException(502, 'Gemini fallback returned an invalid structured response.') from None
+
+
+def fallback_request_with_provider(instructions: str, data: dict, schema: type[T]) -> tuple[T, str, str]:
+    from app.ai import groq
+
+    exc = None
+    for attempt in range(2):
+        try:
+            result = groq.request_json(instructions, data, schema)
+            logger.info('AI provider handled request provider=Groq')
+            return result, 'groq', settings.groq_model
+        except GroqHTTPException as failure:
+            exc = failure
+            # 429 is an immediate quota/rate fallback. Retry only transient 5xx
+            # and transport errors, with one bounded retry.
+            if failure.provider_status == 429:
+                break
+            retryable = failure.retryable
+            if not retryable or attempt == 1:
+                break
+            logger.warning('Groq transient failure retry attempt=%s', attempt + 1)
+    if exc is not None:
+        if not exc.retryable:
+            raise exc
+        logger.warning('AI provider fallback primary=Groq secondary=Gemini')
+        try:
+            result = request_json(instructions, data, schema)
+        except HTTPException:
+            logger.warning('AI provider request failed provider=Gemini after Groq fallback')
+            raise
+        logger.info('AI provider handled request provider=Gemini fallback_from=Groq')
+        return result, 'gemini', settings.gemini_model
+    raise HTTPException(503, 'AI request failed before a provider could complete it.')
+
+
+def fallback_request(instructions: str, data: dict, schema: type[T]) -> T:
+    result, _, _ = fallback_request_with_provider(instructions, data, schema)
+    return result

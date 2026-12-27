@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import Field
 
-from app.ai import groq
+from app.ai import gemini, groq
 from app.ai.prompts import EVALUATION_PROMPT
 from app.core.config import settings
 from app.schemas.screening import Schema
@@ -53,8 +53,14 @@ def evaluate_answers(sources: list[dict], provider: str | None = None) -> dict:
     provenance = {'provider': selected, 'model': settings.groq_model if selected == 'groq' else None}
     if not sources:
         return {**provenance, 'status': 'not_applicable', 'assessments': []}
-    result = development_evaluation(sources) if selected == 'development' else groq.request_json(
-        EVALUATION_PROMPT, {'responses': sources}, Evaluation)
+    if selected == 'development':
+        result = development_evaluation(sources)
+    elif selected == 'groq':
+        result, used_provider, used_model = gemini.fallback_request_with_provider(
+            EVALUATION_PROMPT, {'responses': sources}, Evaluation)
+        provenance = {'provider': used_provider, 'model': used_model}
+    else:
+        raise HTTPException(422, 'Unsupported AI provider.')
     originals = {s['source_id']: s['answer'] for s in sources}
     ids = [a.source_id for a in result.assessments]
     if len(ids) != len(set(ids)) or set(ids) != set(originals):

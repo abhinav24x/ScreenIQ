@@ -49,7 +49,13 @@ export interface QuestionInput {
 export interface Question extends QuestionInput { id: string; position: number }
 export interface JobInput { title: string; company: string; location: string; brief: string; requirements: Requirements }
 export interface Job extends JobInput { id: string; status: 'draft' | 'published'; questions: Question[] }
-export interface AIStatus { provider: 'groq' | 'development'; model: string | null; question_safety_max?: number }
+export interface AIStatus {
+  provider: 'groq' | 'development'
+  model: string | null
+  fallback_provider?: 'gemini' | null
+  fallback_model?: string | null
+  question_safety_max?: number
+}
 export interface DraftResult extends AIStatus { job: Job }
 export interface Check { rule: string; state: 'pass' | 'fail' | 'missing' | 'review'; reason: string; evidence: Record<string, unknown> }
 export interface QualityAssessment { quality: string; assessment: string; evidence: string[]; support: 'supported' | 'limited' | 'unclear' }

@@ -51,6 +51,8 @@ Open [ScreenIQ](http://localhost:5173). The API documentation is at [localhost:8
 
 Set `GROQ_API_KEY` in the root `.env` for live Groq calls. Keep that file local. `SCREENIQ_AI_MODE=groq` is the default. Set `SCREENIQ_AI_MODE=development` for offline examples and restart the backend. Development mode uses deterministic examples and generic scaffolding for unfamiliar briefs. Review and complete that scaffolding manually.
 
+Groq is the primary live provider. Set the backend-only `GEMINI_API_KEY` to enable automatic Gemini fallback for brief extraction, question generation and relevance review, and recruiter-initiated qualitative evaluation. Fallback occurs after Groq HTTP 429, or after one retry for HTTP 5xx and connection/timeout failures. Other non-transient HTTP errors and invalid structured responses do not trigger fallback. Configure `GEMINI_API_KEY` in Render under the `screeniq-api` service environment settings. Never set it in Vercel or a `VITE_` variable. Gemini defaults to `gemini-2.5-flash`, configurable with `SCREENIQ_GEMINI_MODEL`. If the Gemini key is absent, Groq still runs normally and a fallback attempt returns a configuration error.
+
 `SCREENIQ_GROQ_MODEL` defaults to `openai/gpt-oss-20b`. `SCREENIQ_DATABASE_URL` defaults to `sqlite:///./screeniq.db`, relative to the backend working directory. `VITE_API_BASE_URL` controls the development API address. `SCREENIQ_FRONTEND_ORIGIN` sets the development frontend origin. `SCREENIQ_WEB_DIST` optionally points to a built frontend directory for combined hosting.
 
 New screening projects default to five questions. Recruiters can change the count per project. Set

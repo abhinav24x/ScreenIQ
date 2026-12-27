@@ -98,6 +98,11 @@ def generate_questions(title: str, requirements: Requirements, feedback: str | N
         if feedback:
             data['validation_feedback'] = feedback
         result = request_json(QUESTIONS, data, GeneratedQuestions)
+        # Providers can overproduce despite the explicit count constraint.
+        # Keep the requested number before validation and relevance review so
+        # an otherwise usable draft does not fail or persist extra questions.
+        if len(result.questions) > requirements.max_questions:
+            result.questions = result.questions[:requirements.max_questions]
         validate_generated_questions(result, requirements.max_questions)
         review_data = {key: value for key, value in data.items() if key != "validation_feedback"}
         review_data["questions"] = [

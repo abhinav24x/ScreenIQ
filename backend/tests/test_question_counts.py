@@ -68,7 +68,7 @@ def test_provider_receives_exact_count_and_result_is_saved(client, monkeypatch, 
     assert calls[1]["requested_question_count"] == count
 
 
-@pytest.mark.parametrize("wrong_count", [1, 3])
+@pytest.mark.parametrize("wrong_count", [1])
 def test_wrong_count_retries_without_saving_partial_questions(client, monkeypatch, wrong_count):
     monkeypatch.setattr(settings, "ai_mode", "groq")
     job = client.post("/api/jobs", json={"title": "Developer", "brief": "Build Python APIs.",
@@ -79,6 +79,18 @@ def test_wrong_count_retries_without_saving_partial_questions(client, monkeypatc
     assert "Expected exactly 2" in response.json()["detail"]
     assert model.call_count == 3
     assert client.get(f"/api/jobs/{job['id']}").json()["questions"] == []
+
+
+def test_overproduced_questions_are_trimmed_to_requested_count(client, monkeypatch):
+    monkeypatch.setattr(settings, "ai_mode", "groq")
+    job = client.post("/api/jobs", json={"title": "Developer", "brief": "Build Python APIs.",
+        "requirements": {"max_questions": 5}}).json()
+    with patch("app.ai.service.groq.request_json", side_effect=[generated(8), review(5)]) as model:
+        response = client.post(f"/api/jobs/{job['id']}/generate-questions")
+    assert response.status_code == 200, response.text
+    assert len(response.json()["job"]["questions"]) == 5
+    assert model.call_count == 2
+    assert len(model.call_args_list[1].args[1]["questions"]) == 5
 
 
 def test_count_retry_can_recover(client, monkeypatch):

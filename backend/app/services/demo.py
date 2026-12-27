@@ -4,7 +4,7 @@ from app.ai.contracts import ExtractedBrief
 from app.schemas.screening import Requirements, RuleSettings
 from app.models import Job, Question
 from app.schemas.screening import QuestionInput
-from app.services.evaluation import run_evaluation
+from app.services.evaluation import apply_answer_relevance, run_evaluation
 from app.services.screening import publish_job, start_candidate, submit_candidate_answer, validate_questions
 
 LARKFIELD_BRIEF = """Hi, need the screening chat for Customer Service Officer at Larkfield Bank live by Monday.
@@ -91,6 +91,22 @@ def run_larkfield_demo(db: Session) -> dict:
         for question, value in zip(job.questions, answers, strict=True):
             submit_candidate_answer(db, job, candidate, question.id, value)
         report = run_evaluation(db, job, candidate, provider='development', commit=False)
+        if name == 'Candidate A':
+            # This is a fixed fictional fixture, not a semantic model result.
+            # Mark its authored, clearly relevant answers explicitly so the
+            # demo retains the clear-yes case without changing live behavior.
+            qualitative = dict(report.result['qualitative'])
+            qualitative['assessments'] = [
+                {**assessment, 'relevance': 'relevant',
+                 'relevance_reason': 'Scripted demo answer directly addresses this question.'}
+                for assessment in qualitative.get('assessments', [])
+            ]
+            qualitative['relevance_score'] = 100
+            qualitative['relevance_summary'] = {
+                'relevant': len(qualitative['assessments']), 'partially_relevant': 0,
+                'irrelevant': 0, 'uncertain': 0,
+            }
+            report.result = apply_answer_relevance({**report.result, 'qualitative': qualitative}, qualitative)
         results.append({'id': candidate.id, 'name': name, 'outcome': report.result['outcome']})
     db.commit()
     return {'job_id': job.id, 'title': job.title, 'evaluation_provider': 'development', 'candidates': results}

@@ -19,7 +19,7 @@ React / Vite / TypeScript / Tailwind
              |-- SQLAlchemy / Supabase PostgreSQL (hosted)
              |-- SQLite (local)
              |-- Python eligibility rules
-             `-- Groq drafting and qualitative evaluation
+             `-- Groq primary / Gemini fallback
 ```
 
 `frontend/src/` contains pages, components, types and API clients. `backend/app/api/` exposes REST routes. `models/`, `schemas/`, `services/`, `rules/` and `ai/` separate persistence, contracts, workflows, rules and prompts. `backend/tests/` contains automated tests. `docs/` records decisions, AI usage and test results.
@@ -81,7 +81,7 @@ The hosted application is for fictional assessment demonstrations. The current r
 
 Platform references are available in [deployment notes](docs/deployment.md).
 
-Recognizable numeric salary ceilings are handled locally and numeric amounts are withheld from drafting requests. Redaction is best-effort. Use fictional or appropriately authorized briefs. Qualitative evaluation sends open-ended questions and answers to Groq only when the recruiter initiates and confirms it. Responses may contain personal information.
+Recognizable numeric salary ceilings are handled locally and numeric amounts are withheld from drafting requests. Redaction is best-effort. Use fictional or appropriately authorized briefs. Qualitative evaluation sends open-ended questions and answers to the configured AI service only when the recruiter initiates and confirms it. Groq is primary; a transient failure may send the same data to Gemini fallback. Responses may contain personal information.
 
 ## Recruiter walkthrough
 

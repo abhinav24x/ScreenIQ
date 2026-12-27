@@ -29,7 +29,9 @@ export function QualitativePanel({ candidate, mode, onEvaluated }: {
       report?.status !== 'complete' ? <p className="muted">Evaluation is pending. The candidate remains under review until open-ended answers are checked for relevance.</p> : <>
         <div className="mb-4 flex flex-wrap items-center gap-2"><Badge tone={report.relevance_summary?.uncertain ? 'amber' : (report.relevance_score ?? 0) < 50 ? 'red' : 'green'}>Evaluation complete</Badge>
           <span className="text-xs text-slate-500">Answer relevance · {report.relevance_score ?? 0}%</span>
-          <span className="text-xs text-slate-500">{report.provider === 'development' ? 'Development mode · semantic classification unavailable' : `${label(report.provider || 'AI')} · ${report.model || 'model'}`}</span></div>
+          <span className="text-xs text-slate-500">{report.provider === 'development'
+            ? report.relevance_summary?.uncertain === 0 ? 'Development mode · scripted demo fixture' : 'Development mode · semantic classification unavailable'
+            : `${label(report.provider || 'AI')} · ${report.model || 'model'}`}</span></div>
         {report.assessments.map(a => <article key={a.source_id} className="field-box mb-4">
           <h3 className="mb-3 font-semibold">{report.sources?.find(s => s.source_id === a.source_id)?.question || 'Response'}</h3>
           <div className="check-row"><div><strong>Answer relevance · {label(a.relevance)}</strong><p className="muted">{a.relevance_reason}</p></div>
@@ -43,8 +45,8 @@ export function QualitativePanel({ candidate, mode, onEvaluated }: {
         </article>)}
         <p className="muted">Qualitative observations are model interpretations. Mandatory eligibility results remain governed by the configured rules.</p>
       </>}
-    {confirm && <Modal title="Evaluate with Groq" onClose={() => setConfirm(false)}>
-      <p className="muted">This sends the screening questions and open-ended answers to Groq for interpretation. Answers may contain personal information. Confirm that this processing is appropriate before continuing.</p>
+    {confirm && <Modal title="Evaluate responses" onClose={() => setConfirm(false)}>
+      <p className="muted">This sends the screening questions and open-ended answers to the configured AI service. Groq is primary; Gemini may receive the same information if a transient Groq failure triggers fallback. Answers may contain personal information. Confirm that this processing is appropriate before continuing.</p>
       <div className="modal-actions"><button className="btn-secondary" onClick={() => setConfirm(false)}>Cancel</button>
         <button className="btn-primary" onClick={() => void evaluate()}>Send for evaluation</button></div>
     </Modal>}

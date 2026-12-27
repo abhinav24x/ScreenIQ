@@ -23,3 +23,9 @@ A live Data Analyst generation attempt returned an incompatible screening signal
 ## Stage 8
 
 AI assisted final documentation and local packaging. The initial dependency lock transcribed two versions incorrectly. An offline install check identified the mismatch. The lock was corrected against the installed environment and the dependency check passed. No new Groq calls were made in this stage.
+
+## Provider reliability and exercise review
+
+Gemini evaluation initially failed with HTTP 404 because the configured model name was unavailable; the default was changed to `gemini-3.5-flash-lite`. A transient 503 was treated as a provider outage and retried once. Invalid structured responses were traced to provider-side schema compatibility and inconsistent copied response identifiers. Gemini now receives a constrained JSON schema, while the application validates the result locally and maps responses through numeric source indexes with one bounded repair attempt. Tests cover missing, duplicate and invalid response mappings. No API keys or real candidate data are recorded here.
+
+The Larkfield demo's clear-yes candidate had been marked `needs_review` because development mode intentionally cannot claim semantic model evaluation. The demo fixture has authored, question-specific answers, so its report now marks that fixture as scripted relevance and reports the clear pass. This is isolated to the fictional fixture; live answers in development mode still remain uncertain until a real semantic provider evaluates them. The UI labels the fixture so it cannot be mistaken for a model assessment.

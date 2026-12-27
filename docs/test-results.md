@@ -43,3 +43,7 @@ The first live unrelated-brief attempt returned HTTP 503. A subsequent attempt e
 The frontend production build passed. A combined-hosting smoke test served the built homepage, JavaScript asset, candidate route and API health response. The backend suite passed 26 tests with one Starlette test-client deprecation warning. The dependency lock was corrected after an offline install check caught two transcription errors. The repeat install and `pip check` passed.
 
 Docker was unavailable, so the container image and Compose startup were not executed. Local combined hosting was verified independently.
+
+## Exercise acceptance follow-up
+
+The previous Larkfield integration test expected the clear-yes candidate to remain `needs_review`, which contradicted the exercise's required yes/no/awkward demo. The fixed fictional Candidate A now has an explicitly labelled scripted relevance result and passes with a 100 relevance score; Candidate B remains a clear no and Candidate C remains needs review. This fixture-only treatment does not change live evaluation or development-mode uncertainty for other candidates. Final follow-up run: backend 113 passed, with one Starlette/httpx deprecation warning; frontend TypeScript and Vite production build passed.

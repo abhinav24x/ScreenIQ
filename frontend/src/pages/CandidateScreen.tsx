@@ -4,7 +4,7 @@ import { Brand } from '../components/Brand'
 import { QuestionAnswer, type AnswerValue } from '../components/Preview'
 import { Busy, errorMessage, Notice } from '../components/UI'
 import { api, ApiError } from '../services/api'
-import type { ScreeningInfo, ScreeningSession } from '../types/screening'
+import type { AnswerActivity, ScreeningInfo, ScreeningSession } from '../types/screening'
 
 const storageKey = (jobId: string) => `screeniq:application:${jobId}`
 function savedId(jobId: string): string | null {
@@ -64,11 +64,11 @@ export function CandidateScreen({ jobId }: { jobId: string }) {
       remember(jobId, next.id); setSession(next); setResumeOpen(false)
     } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
-  async function submit(value: AnswerValue) {
+  async function submit(value: AnswerValue, activity: AnswerActivity) {
     if (!session?.next_question || busy) return
     const questionId = session.next_question.id
     setBusy(true); setError(''); setNotice('')
-    try { setSession(await api.answer(session.id, questionId, value)) }
+    try { setSession(await api.answer(session.id, questionId, value, activity)) }
     catch (e) {
       // A lost response can occur after the server has saved the answer.
       try {
@@ -117,7 +117,7 @@ export function CandidateScreen({ jobId }: { jobId: string }) {
             {session.messages.map(message => <div key={message.question_id} className="space-y-2"><div className="chat-bubble">{message.question}</div>
               <div className="answer-bubble">{formatAnswer(message.answer, message.field_labels)}</div></div>)}
             {session.next_question && <div className="space-y-4"><div className="chat-bubble">{session.next_question.text}</div>
-              <QuestionAnswer key={session.next_question.id} question={session.next_question} onSubmit={v => void submit(v)} disabled={busy}
+              <QuestionAnswer key={session.next_question.id} question={session.next_question} onSubmit={(v, activity) => void submit(v, activity)} disabled={busy}
                 submitLabel={(session.submitted ?? session.answered) + 1 === session.total ? 'Submit answer' : 'Save and continue'} /></div>}
           </div>
           <div className="chat-footer"><Clock3 size={14} />Answers are saved after each step. Keep your application ID to resume.

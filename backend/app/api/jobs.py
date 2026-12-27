@@ -8,6 +8,9 @@ from app.schemas.screening import CandidateCreate, JobCreate, JobView, QuestionL
 from app.services.screening import (finish_candidate, get_candidate, get_job, publish_job, require_draft, session_view, validate_question_limit,
                                     start_candidate, submit_candidate_answer, validate_questions)
 from app.services.evaluation import refresh_completion, run_evaluation
+from app.services.integrity import temporary_integrity
+from app.rules.response_integrity import IntegrityThresholds
+from app.core.config import settings
 
 router = APIRouter(prefix="/api", tags=["screening"])
 
@@ -102,6 +105,7 @@ def submit_answer(candidate_id: str, body: SubmitAnswer, db: Session = Depends(g
     job = get_job(db, candidate.job_id)
     submit_candidate_answer(db, job, candidate, body.question_id, body.value)
     db.commit()
+    temporary_integrity.record(candidate_id, body.question_id, body.activity)
     return session_view(job, candidate)
 
 
@@ -116,8 +120,16 @@ def finish_screening(candidate_id: str, db: Session = Depends(get_db)):
 
 def candidate_summary(candidate: Candidate, db: Session) -> dict:
     report = db.scalar(select(Report).where(Report.candidate_id == candidate.id))
+    result = dict(report.result) if report else None
+    if result is not None:
+        ids = [item['question_id'] for item in result.get('responses', [])]
+        integrity = temporary_integrity.report(candidate.id, ids, IntegrityThresholds(
+            fast_seconds=settings.integrity_fast_seconds,
+            large_paste_characters=settings.integrity_large_paste_characters))
+        if integrity is not None:
+            result['integrity'] = integrity
     return {"id": candidate.id, "name": candidate.name, "job_id": candidate.job_id,
-            "status": candidate.status, "report": report.result if report else None}
+            "status": candidate.status, "report": result}
 
 
 @router.get("/jobs/{job_id}/candidates")

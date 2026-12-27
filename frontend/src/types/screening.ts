@@ -64,6 +64,7 @@ export interface QualitativeReport {
   assessments: AnswerAssessment[]; sources?: { source_id: string; question: string }[]
 }
 export interface Report {
+  integrity?: IntegrityReport
   outcome: 'meets' | 'does_not_meet' | 'needs_review' | 'insufficient_information'
   checks: Check[]
   complete: boolean
@@ -71,6 +72,19 @@ export interface Report {
   responses: { question_id: string; question: string; answer: unknown }[]
   facts?: Partial<Record<Signal, boolean | number | string>>
   qualitative?: QualitativeReport
+}
+export interface AnswerActivity {
+  paste_count: number
+  largest_paste_characters: number | null
+  displayed_at: string
+  first_interaction_at: string | null
+  submitted_at: string
+}
+export interface IntegrityReport {
+  label: 'No indicators detected' | 'Activity detected' | 'Review recommended'
+  total_paste_events: number
+  questions: { question_id: string; paste_count: number; paste_detected: boolean; response_seconds: number | null; interaction_seconds: number | null; flags: { code: string; reason: string }[] }[]
+  session_flags: { code: string; reason: string; question_ids: string[] }[]
 }
 export interface Candidate { id: string; name: string; job_id: string; status: string; report: Report | null }
 export interface CandidateWithJob extends Candidate { jobTitle: string }

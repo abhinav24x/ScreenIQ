@@ -1,6 +1,6 @@
 import { ArrowRight, CheckCircle2, RotateCcw } from 'lucide-react'
-import { useState } from 'react'
-import type { PublicQuestion, QuestionInput, SimpleType } from '../types/screening'
+import { useRef, useState } from 'react'
+import type { AnswerActivity, PublicQuestion, QuestionInput, SimpleType } from '../types/screening'
 import { Modal } from './UI'
 
 type ScalarAnswer = boolean | number | string | null
@@ -25,8 +25,13 @@ function AnswerField({ type, options, value, onChange, label }: { type: SimpleTy
 }
 
 export function QuestionAnswer({ question, onSubmit, disabled = false, submitLabel = 'Continue' }: {
-  question: Pick<PublicQuestion, 'text' | 'answer_type' | 'options' | 'fields'>; onSubmit: (v: AnswerValue) => void; disabled?: boolean; submitLabel?: string
+  question: Pick<PublicQuestion, 'text' | 'answer_type' | 'options' | 'fields'>; onSubmit: (v: AnswerValue, activity: AnswerActivity) => void; disabled?: boolean; submitLabel?: string
 }) {
+  const activity = useRef<AnswerActivity>({ displayed_at: new Date().toISOString(), first_interaction_at: null,
+    submitted_at: '', paste_count: 0, largest_paste_characters: null })
+  function interact() {
+    if (!activity.current.first_interaction_at) activity.current.first_interaction_at = new Date().toISOString()
+  }
   const [value, setValue] = useState<ScalarAnswer>('')
   const [fields, setFields] = useState<Record<string, ScalarAnswer>>({})
   const [error, setError] = useState('')
@@ -34,7 +39,13 @@ export function QuestionAnswer({ question, onSubmit, disabled = false, submitLab
     e.preventDefault()
     const values = question.answer_type === 'structured' ? question.fields.map(f => fields[f.key]) : [value]
     if (values.some(v => v === undefined || (typeof v === 'string' && !v.trim()))) { setError('Please complete each answer field.'); return }
-    setError(''); onSubmit(question.answer_type === 'structured' ? fields : value)
+    setError(''); onSubmit(question.answer_type === 'structured' ? fields : value,
+      { ...activity.current, submitted_at: new Date().toISOString() })
+  }} onChange={interact} onFocus={interact} onPaste={e => {
+    interact()
+    activity.current.paste_count += 1
+    const size = e.clipboardData.getData('text/plain').length
+    activity.current.largest_paste_characters = Math.max(activity.current.largest_paste_characters ?? 0, size)
   }} className="space-y-4"><fieldset disabled={disabled} className="space-y-4">
     {question.answer_type === 'structured' ? question.fields.map(f => <div key={f.key}><p className="label">{f.label}</p>
       <AnswerField label={f.label} type={f.answer_type} options={f.options} value={fields[f.key]} onChange={v => setFields(old => ({ ...old, [f.key]: v }))} /></div>) :

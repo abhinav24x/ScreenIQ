@@ -172,3 +172,16 @@ Interactive schemas are available at `/docs`.
 ## Limitations
 
 ScreenIQ is a local technical-assessment application. Recruiter identity and access management, production data retention, managed database migrations, monitoring and deployment operations remain future work. Do not expose the current recruiter API publicly or use it for real hiring decisions without the appropriate organizational review. AI observations can be incomplete or mistaken. Exact quote checks establish quotation provenance, and recruiters must assess the interpretation.
+# Temporary response integrity indicators
+
+Candidate answer fields record paste counts, the largest pasted text length, and
+question timing. Clipboard text is not stored. The recruiter report shows descriptive
+indicators separately from assessment outcomes. No additional Groq requests are made.
+
+Integrity data is held only in the backend process memory for up to two hours of
+inactivity, subject to eviction. It is lost on restart and may be unavailable when
+requests reach a different worker. Historical integrity records are not persisted.
+The pending `backend/migrations/001_response_integrity.sql` is not required or executed.
+
+Optional settings `SCREENIQ_INTEGRITY_FAST_SECONDS` and
+`SCREENIQ_INTEGRITY_LARGE_PASTE_CHARACTERS` default to 5 seconds and 300 characters.

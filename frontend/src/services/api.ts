@@ -1,4 +1,4 @@
-import type { AIStatus, Candidate, CandidateWithJob, DemoResult, DraftResult, Job, JobInput, QuestionInput, ScreeningInfo, ScreeningSession } from '../types/screening'
+import type { AIStatus, AnswerActivity, Candidate, CandidateWithJob, DemoResult, DraftResult, Job, JobInput, QuestionInput, ScreeningInfo, ScreeningSession } from '../types/screening'
 import type { AnswerValue } from '../components/Preview'
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin)).replace(/\/+$/, '')
@@ -51,7 +51,7 @@ export const api = {
   screeningInfo: (id: string) => request<ScreeningInfo>(`/screenings/${id}`),
   startScreening: (id: string, name: string) => request<ScreeningSession>(`/screenings/${id}`, 'POST', { name }),
   application: (id: string) => request<ScreeningSession>(`/applications/${id}`),
-  answer: (id: string, question_id: string, value: AnswerValue) => request<ScreeningSession>(`/applications/${id}/answers`, 'POST', { question_id, value }),
+  answer: (id: string, question_id: string, value: AnswerValue, activity?: AnswerActivity) => request<ScreeningSession>(`/applications/${id}/answers`, 'POST', { question_id, value, activity }),
   finish: (id: string) => request<ScreeningSession>(`/applications/${id}/finish`, 'POST'),
   allCandidates: async (jobs: Job[]): Promise<CandidateWithJob[]> => (await Promise.all(jobs.map(async job =>
     (await api.candidates(job.id)).map(candidate => ({ ...candidate, jobTitle: job.title })) ))).flat(),

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictStr, model_validator
@@ -135,8 +136,17 @@ class CandidateCreate(Schema):
     name: str = Field(min_length=1, max_length=200)
 
 
+class AnswerActivity(Schema):
+    paste_count: int = Field(default=0, ge=0, le=10000)
+    largest_paste_characters: int | None = Field(default=None, ge=0, le=1000000)
+    displayed_at: datetime | None = None
+    first_interaction_at: datetime | None = None
+    submitted_at: datetime | None = None
+
+
 class SubmitAnswer(Schema):
     question_id: str
+    activity: AnswerActivity | None = None
     value: StrictBool | StrictFloat | StrictStr | None | dict[str, StrictBool | StrictFloat | StrictStr | None] = None
 
 

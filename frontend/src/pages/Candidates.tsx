@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, FileSearch, UserRound, Users } from 'lucide-reac
 import { useState } from 'react'
 import type { AIStatus, Candidate, CandidateWithJob } from '../types/screening'
 import { QualitativePanel } from '../components/QualitativePanel'
+import { IntegrityPanel } from '../components/IntegrityPanel'
 import { Badge, errorMessage, Notice, outcomeLabel } from '../components/UI'
 import { api } from '../services/api'
 
@@ -43,6 +44,7 @@ export function CandidateDetail({ candidate, mode, onChanged }: { candidate: Can
           <p className="evidence">Evidence · {Object.entries(check.evidence).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v ?? 'Not provided')}`).join(' · ')}</p></div>
           <Badge tone={check.state === 'pass' ? 'green' : check.state === 'fail' ? 'red' : 'amber'}>{check.state}</Badge></div>) : <p className="muted">No mandatory checks configured.</p>}
       </section>
+      <IntegrityPanel integrity={report.integrity} responses={report.responses} />
       <QualitativePanel candidate={current} mode={mode} onEvaluated={c => { setEvaluated(c); onChanged() }} />
       <section className="panel p-6"><h2 className="panel-title">Original responses</h2>{report.responses.map(r => <div className="check-row" key={r.question_id}><div><strong>{r.question}</strong><p className="evidence whitespace-pre-wrap">{r.answer == null ? 'Not answered' : typeof r.answer === 'object' ? JSON.stringify(r.answer, null, 2) : String(r.answer)}</p></div></div>)}</section>
     </div>}</>

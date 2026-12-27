@@ -129,6 +129,7 @@ class JobView(Schema):
     brief: str
     requirements: Requirements
     status: str
+    is_demo: bool = False
     questions: list[QuestionView]
 
 

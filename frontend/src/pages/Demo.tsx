@@ -25,6 +25,7 @@ export function Demo({ onChanged, onNewBrief }: { onChanged: () => Promise<void>
       <a className="text-link flex items-center gap-1" href={`#/jobs/${result.job_id}`}>Open project <ArrowRight size={15} /></a></div>
       {result.candidates.map(c => <div className="check-row" key={c.id}><div><strong>{c.name}</strong><p className="muted">{outcomeLabel(c.outcome)}</p></div>
         <a href={`#/candidates/${c.id}`} aria-label={`Review ${c.name}`} className="btn-secondary"><Badge tone={c.outcome === 'meets' ? 'green' : c.outcome === 'does_not_meet' ? 'red' : 'amber'}>Review</Badge><ArrowRight size={15} /></a></div>)}
+      <a className="text-link mt-4 inline-flex items-center gap-1" href="#/demo-candidates">View all demo candidates <ArrowRight size={15} /></a>
     </section>}
     <section className="panel p-6"><span className="stat-icon mb-4"><FileText size={21} /></span><h2 className="panel-title">Try a different hiring brief</h2>
       <p className="muted">Start with an editable Data Analyst brief or replace it with another role. Analysis uses the configured AI mode.</p>

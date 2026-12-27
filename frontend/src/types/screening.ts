@@ -48,7 +48,7 @@ export interface QuestionInput {
 }
 export interface Question extends QuestionInput { id: string; position: number }
 export interface JobInput { title: string; company: string; location: string; brief: string; requirements: Requirements }
-export interface Job extends JobInput { id: string; status: 'draft' | 'published'; questions: Question[] }
+export interface Job extends JobInput { id: string; status: 'draft' | 'published'; is_demo: boolean; questions: Question[] }
 export interface AIStatus {
   provider: 'groq' | 'development'
   model: string | null
@@ -95,7 +95,7 @@ export interface IntegrityReport {
   session_flags: { code: string; reason: string; question_ids: string[] }[]
 }
 export interface Candidate { id: string; name: string; job_id: string; status: string; report: Report | null }
-export interface CandidateWithJob extends Candidate { jobTitle: string }
+export interface CandidateWithJob extends Candidate { jobTitle: string; isDemo: boolean }
 export interface DemoResult { job_id: string; title: string; evaluation_provider: 'development'; candidates: { id: string; name: string; outcome: Report['outcome'] }[] }
 
 export interface ScreeningInfo { id: string; title: string; company: string; location: string; question_count: number }

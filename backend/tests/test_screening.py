@@ -46,6 +46,7 @@ def test_rules():
 
 def test_complete_screening(client):
     job = client.post("/api/jobs", json={"title": "Service Officer", "requirements": requirements().model_dump()}).json()
+    assert job["is_demo"] is False
     job_id = job["id"]
     assert client.post(f"/api/screenings/{job_id}", json={"name": "Fictional A"}).status_code == 409
     questions = [

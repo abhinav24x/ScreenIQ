@@ -8,7 +8,8 @@ ScreenIQ turns hiring briefs into recruiter-reviewed screening flows. It combine
 - Generate, edit, reorder, preview and publish a configurable number of screening questions per project.
 - Share candidate links, collect answers one at a time and resume saved applications.
 - Review rule outcomes, original answers and evidence-based qualitative observations.
-- Run three fictional Larkfield scenarios through the actual screening pipeline.
+- Run three fictional Larkfield scenarios through the actual screening pipeline, in a separate demo-candidate view.
+- Group identical project titles into one candidate filter option, including repeated runs of the same screening type.
 
 ## Architecture
 
@@ -96,6 +97,8 @@ Local candidate links work on the same computer. Other devices need reachable fr
 ## Demonstration lab
 
 Open **Demo lab** and select **Run fictional demo**. Each run creates a published Larkfield project and three fictional applications using the shared screening pipeline. Qualitative evaluation is labelled development mode and makes no Groq calls.
+
+Demo applications appear under **Demo candidates** in the sidebar. The regular **Candidates** page contains other applications only. Repeated demo runs stay in the demo page, and the project filter groups repeated projects with the same title into one screening type.
 
 | Candidate | Expected result |
 |---|---|

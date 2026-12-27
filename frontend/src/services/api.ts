@@ -54,5 +54,5 @@ export const api = {
   answer: (id: string, question_id: string, value: AnswerValue, activity?: AnswerActivity) => request<ScreeningSession>(`/applications/${id}/answers`, 'POST', { question_id, value, activity }),
   finish: (id: string) => request<ScreeningSession>(`/applications/${id}/finish`, 'POST'),
   allCandidates: async (jobs: Job[]): Promise<CandidateWithJob[]> => (await Promise.all(jobs.map(async job =>
-    (await api.candidates(job.id)).map(candidate => ({ ...candidate, jobTitle: job.title })) ))).flat(),
+    (await api.candidates(job.id)).map(candidate => ({ ...candidate, jobTitle: job.title, isDemo: job.is_demo })) ))).flat(),
 }

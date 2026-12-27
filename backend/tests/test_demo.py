@@ -10,6 +10,7 @@ def test_demo_runs_real_pipeline_without_external_calls(client):
     demo = response.json()
     assert demo['evaluation_provider'] == 'development'
     job = client.get(f"/api/jobs/{demo['job_id']}").json()
+    assert job['is_demo'] is True
     assert job['status'] == 'published' and len(job['questions']) == 5
     assert job['requirements']['ambiguity_resolution']
     assert job['requirements']['inappropriate_criteria']

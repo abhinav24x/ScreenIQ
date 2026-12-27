@@ -77,7 +77,7 @@ def run_larkfield_demo(db: Session) -> dict:
     rules.banking_min_years = 1
     rules.allow_freshers = True
     extracted.requirements.ambiguity_resolution = 'Demo recruiter approved two years, one with banking, or a separate fresher category.'
-    job = Job(**extracted.model_dump(), brief=LARKFIELD_BRIEF)
+    job = Job(**extracted.model_dump(), brief=LARKFIELD_BRIEF, is_demo=True)
     db.add(job)
     db.flush()
     questions = demo_questions()

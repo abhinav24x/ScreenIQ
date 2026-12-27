@@ -20,6 +20,14 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 def initialize_database():
     Base.metadata.create_all(bind=engine)
+    if "is_demo" not in {c["name"] for c in inspect(engine).get_columns("jobs")}:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE jobs ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT FALSE"))
+    # Tag earlier Larkfield fixtures so existing demo candidates are separated too.
+    with engine.begin() as connection:
+        connection.execute(text(
+            "UPDATE jobs SET is_demo = TRUE WHERE brief LIKE :marker AND is_demo = FALSE"
+        ), {"marker": "%40 openings in Singapore. Must have 2 years of customer service, actually 1 is ok if they've worked in a bank.%"})
     # Add the grouped answer fields to databases created during early Stage 2 development.
     if engine.dialect.name == "sqlite" and "fields" not in {c["name"] for c in inspect(engine).get_columns("questions")}:
         with engine.begin() as connection:

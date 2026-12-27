@@ -10,14 +10,14 @@ export function CandidateTable({ candidates }: { candidates: CandidateWithJob[] 
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState(() => new URLSearchParams(window.location.hash.split('?')[1]).get('status') || 'all')
   const [project, setProject] = useState('all')
-  const projects = [...new Map(candidates.map(c => [c.job_id, c.jobTitle])).entries()]
+  const projects = [...new Set(candidates.map(c => c.jobTitle))].sort((a, b) => a.localeCompare(b))
   const filtered = candidates.filter(c => `${c.name} ${c.jobTitle}`.toLowerCase().includes(search.trim().toLowerCase()) &&
-    (project === 'all' || c.job_id === project) && (status === 'all' || (status === 'review'
+    (project === 'all' || c.jobTitle === project) && (status === 'all' || (status === 'review'
       ? c.report?.outcome === 'needs_review' || c.report?.outcome === 'insufficient_information' : (c.report?.outcome ?? 'in_progress') === status)))
   if (!candidates.length) return <div className="panel empty-state"><span className="empty-icon"><Users size={23} /></span>
     <h3>No candidates yet</h3><p>Applications will appear here when candidates complete a published screening.</p></div>
   return <div className="panel"><div className="filter-bar"><input className="input" aria-label="Search candidates" placeholder="Search candidates or projects" value={search} onChange={e => setSearch(e.target.value)} />
-    <select className="input" aria-label="Filter by project" value={project} onChange={e => setProject(e.target.value)}><option value="all">All projects</option>{projects.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select>
+    <select className="input" aria-label="Filter by project type" value={project} onChange={e => setProject(e.target.value)}><option value="all">All projects</option>{projects.map(title => <option key={title} value={title}>{title}</option>)}</select>
     <select className="input" aria-label="Filter by assessment" value={status} onChange={e => setStatus(e.target.value)}>
       <option value="all">All assessments</option><option value="in_progress">In progress</option><option value="meets">Pass</option><option value="does_not_meet">Fail</option><option value="review">All requiring review</option><option value="needs_review">Needs review</option><option value="insufficient_information">Insufficient information</option></select></div>
     {!filtered.length ? <div className="empty-state"><h3>No matching candidates</h3><button className="text-link mt-2" onClick={() => { setSearch(''); setStatus('all'); setProject('all') }}>Clear filters</button></div> : <div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Candidate</th><th>Project</th><th>Assessment</th><th></th></tr></thead>
@@ -37,7 +37,7 @@ export function CandidateDetail({ candidate, mode, onChanged }: { candidate: Can
     try { setEvaluated(await api.checkCompletion(candidate.id)); onChanged() }
     catch (e) { setError(errorMessage(e)) } finally { setChecking(false) }
   }
-  return <><a href="#/candidates" className="back-link"><ArrowLeft size={15} />All candidates</a>
+  return <><a href={candidate.isDemo ? '#/demo-candidates' : '#/candidates'} className="back-link"><ArrowLeft size={15} />{candidate.isDemo ? 'All demo candidates' : 'All candidates'}</a>
     <div className="page-heading"><div><p className="eyebrow">Candidate assessment</p><h1>{candidate.name}</h1><p className="muted">{candidate.jobTitle} · Application {candidate.id.slice(0, 8)}</p></div>
       <Badge tone={report?.outcome === 'meets' ? 'green' : report?.outcome === 'does_not_meet' ? 'red' : 'amber'}>{report ? outcomeLabel(report.outcome) : 'In progress'}</Badge></div>
     {!report ? <div className="panel p-6 muted">The assessment will appear when this screening is complete.</div> : <div className="space-y-5">

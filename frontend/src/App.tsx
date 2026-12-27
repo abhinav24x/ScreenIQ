@@ -16,6 +16,7 @@ const nav = [
   { path: '/', label: 'Overview', icon: LayoutDashboard },
   { path: '/jobs', label: 'Screenings', icon: BriefcaseBusiness },
   { path: '/candidates', label: 'Candidates', icon: Users },
+  { path: '/demo-candidates', label: 'Demo candidates', icon: Beaker },
   { path: '/demo', label: 'Demo lab', icon: Beaker },
 ]
 
@@ -57,12 +58,12 @@ function RecruiterApp() {
     void refresh()
   }
   function openNew(brief?: string) { setNewBrief(brief); setNewOpen(true) }
-  const active = route.startsWith('/jobs') ? '/jobs' : route.startsWith('/candidates') ? '/candidates' : route === '/demo' ? '/demo' : '/'
+  const candidateId = route.match(/^\/candidates\/([^/]+)$/)?.[1]
+  const candidate = candidates.find(c => c.id === candidateId)
+  const active = route.startsWith('/jobs') ? '/jobs' : route === '/demo-candidates' || (candidateId && candidate?.isDemo) ? '/demo-candidates' : route.startsWith('/candidates') ? '/candidates' : route === '/demo' ? '/demo' : '/'
   const section = nav.find(item => item.path === active)!.label
   const jobId = route.match(/^\/jobs\/([^/]+)$/)?.[1]
-  const candidateId = route.match(/^\/candidates\/([^/]+)$/)?.[1]
   const job = jobs.find(j => j.id === jobId)
-  const candidate = candidates.find(c => c.id === candidateId)
   return <div className="app-shell">
     <aside className="sidebar"><a className="brand-link" href="#/" aria-label="ScreenIQ overview"><Brand /></a>
       <div className="sidebar-caption">Workspace</div>
@@ -77,7 +78,8 @@ function RecruiterApp() {
         {error && <div className="mb-5"><Notice>{error} <button className="text-link ml-2" onClick={() => { setLoading(true); void refresh() }}>Retry</button></Notice></div>}
         {loading ? <Busy /> : jobId ? (job ? <JobEditor key={job.id} job={job} candidates={candidates} onChanged={() => void refresh()} /> : <Notice>Screening not found.</Notice>) :
           candidateId ? (candidate ? <CandidateDetail key={candidate.id} candidate={candidate} mode={mode} onChanged={() => void refresh()} /> : <Notice>Candidate not found.</Notice>) :
-          active === '/candidates' ? <><div className="page-heading"><div><p className="eyebrow">Workspace</p><h1>Candidates</h1><p className="muted">Review applications and their screening evidence.</p></div></div><CandidateTable candidates={candidates} /></> :
+          active === '/candidates' ? <><div className="page-heading"><div><p className="eyebrow">Workspace</p><h1>Candidates</h1><p className="muted">Review real applications and their screening evidence.</p></div></div><CandidateTable candidates={candidates.filter(c => !c.isDemo)} /></> :
+          active === '/demo-candidates' ? <><div className="page-heading"><div><p className="eyebrow">Workspace</p><h1>Demo candidates</h1><p className="muted">Fictional candidates created by the demonstration lab.</p></div></div><CandidateTable candidates={candidates.filter(c => c.isDemo)} /></> :
           active === '/demo' ? <Demo onChanged={refresh} onNewBrief={() => openNew(UNRELATED_BRIEF)} /> :
           <Home jobs={jobs} candidates={candidates} overview={active === '/'} onNew={() => openNew()} />}
       </main>

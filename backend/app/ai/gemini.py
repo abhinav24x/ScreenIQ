@@ -13,6 +13,11 @@ from app.ai.groq import GroqHTTPException
 T = TypeVar('T', bound=BaseModel)
 logger = logging.getLogger(__name__)
 GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
+GEMINI_ERROR_STATUSES = {
+    'INVALID_ARGUMENT', 'UNAUTHENTICATED', 'PERMISSION_DENIED', 'NOT_FOUND',
+    'RESOURCE_EXHAUSTED', 'FAILED_PRECONDITION', 'ABORTED', 'INTERNAL',
+    'UNAVAILABLE', 'DEADLINE_EXCEEDED',
+}
 
 
 def request_json(instructions: str, data: dict, schema: type[T]) -> T:
@@ -25,16 +30,35 @@ def request_json(instructions: str, data: dict, schema: type[T]) -> T:
         'contents': [{'role': 'user', 'parts': [{'text': json.dumps(data, ensure_ascii=False)}]}],
         'generationConfig': {'responseMimeType': 'application/json', 'temperature': 0.2},
     }
-    try:
-        response = httpx.post(endpoint, headers={'x-goog-api-key': key}, json=payload, timeout=60.0)
-        response.raise_for_status()
-    except httpx.HTTPStatusError as exc:
-        status = exc.response.status_code
-        logger.warning('Gemini fallback failed status=%s model=%s', status, settings.gemini_model)
-        raise HTTPException(503, f'Gemini fallback returned HTTP {status}. Check Gemini configuration or availability.') from None
-    except httpx.RequestError:
-        logger.warning('Gemini fallback failed reason=connection_or_timeout model=%s', settings.gemini_model)
-        raise HTTPException(503, 'Gemini fallback could not be reached. Try again later.') from None
+    response = None
+    for attempt in range(2):
+        try:
+            response = httpx.post(endpoint, headers={'x-goog-api-key': key}, json=payload, timeout=60.0)
+            response.raise_for_status()
+            break
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            try:
+                error = exc.response.json().get('error', {})
+                provider_status = error.get('status') if isinstance(error, dict) else None
+            except ValueError:
+                provider_status = None
+            provider_status = provider_status if provider_status in GEMINI_ERROR_STATUSES else 'unknown'
+            retryable = status == 429 or status >= 500
+            if retryable and attempt == 0:
+                logger.warning('Gemini transient failure status=%s reason=%s model=%s retry=1',
+                               status, provider_status, settings.gemini_model)
+                continue
+            logger.warning('Gemini fallback failed status=%s reason=%s model=%s',
+                           status, provider_status, settings.gemini_model)
+            raise HTTPException(503, f'Gemini fallback returned HTTP {status}. Check Gemini configuration or availability.') from None
+        except httpx.RequestError:
+            if attempt == 0:
+                logger.warning('Gemini transient failure reason=connection_or_timeout model=%s retry=1',
+                               settings.gemini_model)
+                continue
+            logger.warning('Gemini fallback failed reason=connection_or_timeout model=%s', settings.gemini_model)
+            raise HTTPException(503, 'Gemini fallback could not be reached. Try again later.') from None
     try:
         content = response.json()['candidates'][0]['content']['parts'][0]['text']
         return schema.model_validate_json(content)

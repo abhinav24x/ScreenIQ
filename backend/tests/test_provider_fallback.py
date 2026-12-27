@@ -91,6 +91,17 @@ def test_gemini_failure_is_clear_and_does_not_log_sensitive_content(monkeypatch,
     assert 'test-gemini-key' not in caplog.text and 'private candidate details' not in caplog.text
 
 
+def test_gemini_retries_one_transient_503(monkeypatch):
+    monkeypatch.setattr(settings, 'gemini_api_key', SecretStr('test-gemini-key'))
+    unavailable = httpx.Response(503, request=httpx.Request('POST', 'https://example.test'),
+                                  json={'error': {'status': 'UNAVAILABLE'}})
+    success = httpx.Response(200, request=httpx.Request('POST', 'https://example.test'),
+                             json={'candidates': [{'content': {'parts': [{'text': good_response().model_dump_json()}]}}]})
+    with patch('app.ai.gemini.httpx.post', side_effect=[unavailable, success]) as post:
+        assert gemini_request('p', {}, ExtractedBrief).title == 'Analyst'
+    assert post.call_count == 2
+
+
 def test_gemini_key_is_not_required_when_groq_succeeds(monkeypatch):
     monkeypatch.setattr(settings, 'gemini_api_key', SecretStr(''))
     with patch('app.ai.groq.request_json', return_value=good_response()):

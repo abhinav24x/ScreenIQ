@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { emptyQuestion, type AnswerType, type QuestionField, type QuestionInput, type Rules, type Signal, type SimpleType } from '../types/screening'
 import { Notice } from './UI'
@@ -26,10 +26,12 @@ const blankField = (index: number): QuestionField => ({ key: `field_${index + 1}
 
 export function QuestionEditor({ questions, rules, limit, onChange, readOnly }: { questions: QuestionInput[]; rules: Rules; limit: number; onChange: (q: QuestionInput[]) => void; readOnly: boolean }) {
   const [warning, setWarning] = useState('')
+  const [collapsed, setCollapsed] = useState<number[]>([])
   function update(index: number, patch: Partial<QuestionInput>) {
     onChange(questions.map((q, i) => i === index ? { ...q, ...patch } : q))
   }
   function reorder(from: number, to: number) {
+    setCollapsed([])
     const order = questions.map((_, i) => i)
     ;[order[from], order[to]] = [order[to], order[from]]
     const next = order.map(old => {
@@ -42,6 +44,7 @@ export function QuestionEditor({ questions, rules, limit, onChange, readOnly }: 
     setWarning(''); onChange(next)
   }
   function remove(index: number) {
+    setCollapsed([])
     let cleared = false
     const next = questions.filter((_, i) => i !== index).map(q => {
       if (!q.branch) return q
@@ -56,12 +59,16 @@ export function QuestionEditor({ questions, rules, limit, onChange, readOnly }: 
   }
   return <div className="space-y-4">
     {warning && <Notice>{warning}</Notice>}
+    {!!questions.length && <div className="flex justify-end gap-4"><button className="text-link" onClick={() => setCollapsed([])}>Expand all</button>
+      <button className="text-link" onClick={() => setCollapsed(questions.map((_, i) => i))}>Collapse all</button></div>}
     <fieldset disabled={readOnly} className="space-y-4">
       {questions.map((q, i) => <article className="panel p-5 md:p-6" key={i}>
-        <div className="mb-4 flex items-center justify-between gap-2"><span className="question-number">Question {i + 1}</span>
+        <div className="mb-4 flex items-center justify-between gap-2"><button type="button" className="question-number inline-flex items-center gap-1" aria-expanded={!collapsed.includes(i)}
+          onClick={() => setCollapsed(old => old.includes(i) ? old.filter(n => n !== i) : [...old, i])}>Question {i + 1} {collapsed.includes(i) ? <ChevronDown size={15} /> : <ChevronUp size={15} />}</button>
           <div className="flex gap-1"><button className="icon-button" title="Move up" disabled={i === 0} onClick={() => reorder(i, i - 1)}><ArrowUp size={16} /></button>
             <button className="icon-button" title="Move down" disabled={i === questions.length - 1} onClick={() => reorder(i, i + 1)}><ArrowDown size={16} /></button>
             <button className="icon-button danger" title="Delete question" onClick={() => remove(i)}><Trash2 size={16} /></button></div></div>
+        {collapsed.includes(i) ? <p className="muted truncate">{q.text || 'Untitled question'}</p> : <>
         <label className="label" htmlFor={`question-${i}`}>Question text</label>
         <textarea id={`question-${i}`} className="input min-h-20" value={q.text} onChange={e => update(i, { text: e.target.value })} />
         <div className="form-grid mt-4"><div><label className="label">Answer type</label><SelectType value={q.answer_type} onChange={kind => update(i, {
@@ -95,7 +102,7 @@ export function QuestionEditor({ questions, rules, limit, onChange, readOnly }: 
             <div><label className="label">Answer equals</label>{questions[q.branch.question_position]?.answer_type === 'yes_no' ?
               <select className="input" value={String(q.branch.equals)} onChange={e => update(i, { branch: { ...q.branch!, equals: e.target.value === 'true' } })}><option value="true">Yes</option><option value="false">No</option></select> :
               <input className="input" type={questions[q.branch.question_position]?.answer_type === 'numeric' ? 'number' : 'text'} value={String(q.branch.equals)} onChange={e => update(i, { branch: { ...q.branch!, equals: questions[q.branch!.question_position]?.answer_type === 'numeric' ? Number(e.target.value) : e.target.value } })} />}</div></div>}
-        </div>}
+        </div>}</>}
       </article>)}
       <button className="btn-secondary" disabled={questions.length >= limit} onClick={() => onChange([...questions, emptyQuestion()])}><Plus size={16} />Add question</button>
     </fieldset>

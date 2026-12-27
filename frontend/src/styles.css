@@ -98,6 +98,17 @@
   .review-panel { @apply border-[#ead8a9] bg-[#fffbf1]; }
   .review-list { @apply list-disc space-y-1 pl-5 text-sm text-[#725c2c]; }
   .editor-toolbar { @apply flex flex-wrap items-center justify-between gap-3 border-b border-[#dce5df] pb-3; }
+  .workflow-steps { @apply mb-4 flex flex-wrap gap-2; }
+  .workflow-step { @apply inline-flex items-center gap-2 rounded-lg border border-[#d5dfd8] bg-white px-3 py-2 text-sm font-medium text-[#52665a] hover:bg-[#edf3ee]; }
+  .workflow-step span { @apply flex h-6 w-6 items-center justify-center rounded-full bg-[#e8eee8] text-xs; }
+  .workflow-step.current { @apply border-[#87ad91] bg-[#e7f2e8] font-semibold text-[#245337]; }
+  .checklist-done { @apply text-sm font-medium text-[#28613e]; }
+  .checklist-pending, .inline-help { @apply text-sm font-medium text-[#875b1b]; }
+  .inline-help { @apply mt-1 text-xs; }
+  .filter-bar { @apply flex flex-wrap gap-3 border-b border-[#e1e8e2] p-4; }
+  .filter-bar .input { @apply min-w-0 flex-1 basis-40; }
+  .summary-grid { @apply grid gap-3 sm:grid-cols-3; }
+  .stat-link { @apply transition-colors hover:border-[#91b49a] hover:bg-[#f8fbf7]; }
   .tabs { @apply flex flex-wrap items-center gap-1 rounded-lg bg-[#e8eee8] p-1; }
   .tab { @apply inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[#607168] hover:text-[#244d34]; }
   .tab.active { @apply bg-white font-semibold text-[#245337] shadow-sm; }
@@ -152,6 +163,8 @@
   .topbar { @apply static h-12 px-4; }
   .content-area { @apply px-4 py-6; }
   .hero-panel { @apply px-5 py-6; }
+  .editor-toolbar { position: static; }
+  .filter-bar .input { @apply basis-full; }
 }
 @media (max-width: 440px) {
   .nav-item { @apply flex-col gap-0.5 text-[10px]; }

@@ -1,10 +1,17 @@
+import re
+
 from app.ai.contracts import ExtractedBrief, GeneratedQuestions
 from app.schemas.screening import Requirements
 from fastapi import HTTPException
 
 
 def extract(brief: str) -> ExtractedBrief:
-    title = brief.splitlines()[0].strip()[:200] if brief.strip() else "Draft role"
+    # Development mode only recognizes explicit role phrases. Long briefs need review.
+    match = re.search(r"\b(?:screening (?:chat|flow|questions) for|hiring for|role:|job title:)\s*([^\n.,;]+?)(?=\s+at\s+|\s+live\s+by\s+|[\n.,;]|$)", brief, re.I)
+    first_line = brief.splitlines()[0].strip() if brief.strip() else ""
+    title = match.group(1).strip() if match else first_line if len(first_line) <= 80 and not re.search(r"[.!?]", first_line) else "Draft role"
+    if not title or len(title) > 80:
+        title = "Draft role"
     return ExtractedBrief(title=title, company="", location="", requirements=Requirements(
         ambiguities=["Development mode cannot reliably extract arbitrary briefs. Review and enter requirements manually."],
         proposed_interpretation="Replace the draft title and configure requirements before publishing."))

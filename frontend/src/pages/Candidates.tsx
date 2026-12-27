@@ -7,12 +7,23 @@ import { Badge, errorMessage, Notice, outcomeLabel } from '../components/UI'
 import { api } from '../services/api'
 
 export function CandidateTable({ candidates }: { candidates: CandidateWithJob[] }) {
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.hash.split('?')[1]).get('status') || 'all')
+  const [project, setProject] = useState('all')
+  const projects = [...new Map(candidates.map(c => [c.job_id, c.jobTitle])).entries()]
+  const filtered = candidates.filter(c => `${c.name} ${c.jobTitle}`.toLowerCase().includes(search.trim().toLowerCase()) &&
+    (project === 'all' || c.job_id === project) && (status === 'all' || (status === 'review'
+      ? c.report?.outcome === 'needs_review' || c.report?.outcome === 'insufficient_information' : (c.report?.outcome ?? 'in_progress') === status)))
   if (!candidates.length) return <div className="panel empty-state"><span className="empty-icon"><Users size={23} /></span>
     <h3>No candidates yet</h3><p>Applications will appear here when candidates complete a published screening.</p></div>
-  return <div className="panel overflow-x-auto"><table className="data-table"><thead><tr><th>Candidate</th><th>Project</th><th>Assessment</th><th></th></tr></thead>
-    <tbody>{candidates.map(c => <tr key={c.id}><td><a className="table-title" href={`#/candidates/${c.id}`}><span className="table-icon"><UserRound size={18} /></span><strong>{c.name}</strong></a></td>
+  return <div className="panel"><div className="filter-bar"><input className="input" aria-label="Search candidates" placeholder="Search candidates or projects" value={search} onChange={e => setSearch(e.target.value)} />
+    <select className="input" aria-label="Filter by project" value={project} onChange={e => setProject(e.target.value)}><option value="all">All projects</option>{projects.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select>
+    <select className="input" aria-label="Filter by assessment" value={status} onChange={e => setStatus(e.target.value)}>
+      <option value="all">All assessments</option><option value="in_progress">In progress</option><option value="meets">Pass</option><option value="does_not_meet">Fail</option><option value="review">All requiring review</option><option value="needs_review">Needs review</option><option value="insufficient_information">Insufficient information</option></select></div>
+    {!filtered.length ? <div className="empty-state"><h3>No matching candidates</h3><button className="text-link mt-2" onClick={() => { setSearch(''); setStatus('all'); setProject('all') }}>Clear filters</button></div> : <div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Candidate</th><th>Project</th><th>Assessment</th><th></th></tr></thead>
+    <tbody>{filtered.map(c => <tr key={c.id}><td><a className="table-title" href={`#/candidates/${c.id}`}><span className="table-icon"><UserRound size={18} /></span><strong>{c.name}</strong></a></td>
       <td>{c.jobTitle}</td><td><Badge tone={c.report?.outcome === 'meets' ? 'green' : c.report?.outcome === 'does_not_meet' ? 'red' : 'amber'}>{c.report ? outcomeLabel(c.report.outcome) : 'In progress'}</Badge></td>
-      <td><a className="icon-button" href={`#/candidates/${c.id}`} aria-label={`Review ${c.name}`}><ArrowRight size={17} /></a></td></tr>)}</tbody></table></div>
+      <td><a className="icon-button" href={`#/candidates/${c.id}`} aria-label={`Review ${c.name}`}><ArrowRight size={17} /></a></td></tr>)}</tbody></table></div>}</div>
 }
 
 export function CandidateDetail({ candidate, mode, onChanged }: { candidate: CandidateWithJob; mode: AIStatus | null; onChanged: () => void }) {
@@ -31,6 +42,11 @@ export function CandidateDetail({ candidate, mode, onChanged }: { candidate: Can
       <Badge tone={report?.outcome === 'meets' ? 'green' : report?.outcome === 'does_not_meet' ? 'red' : 'amber'}>{report ? outcomeLabel(report.outcome) : 'In progress'}</Badge></div>
     {!report ? <div className="panel p-6 muted">The assessment will appear when this screening is complete.</div> : <div className="space-y-5">
       {error && <Notice>{error}</Notice>}
+      <section className="panel p-6"><h2 className="panel-title">Assessment summary</h2>
+        <div className="summary-grid"><div className="field-box"><p className="field-hint">Outcome</p><strong>{outcomeLabel(report.outcome)}</strong></div>
+          <div className="field-box"><p className="field-hint">Completion</p><strong>{report.completion ? `${report.completion.percentage}%` : 'Unavailable'}</strong></div>
+          <div className="field-box"><p className="field-hint">Checks to review</p><strong>{report.checks.filter(c => c.state === 'review' || c.state === 'missing').length}</strong></div></div>
+      </section>
       <section className="panel p-6"><h2 className="panel-title">Screening completion</h2>
         {report.completion ? <p className="muted mb-3">{report.completion.answered} of {report.completion.total} answered · {report.completion.percentage}% complete · Minimum {report.completion.minimum_percent}%</p>
           : <p className="muted mb-3">This older assessment has no saved completion calculation.</p>}

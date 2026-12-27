@@ -8,6 +8,7 @@ from pydantic import SecretStr
 from app.ai.contracts import ExtractedBrief
 from app.ai.gemini import fallback_request, request_json as gemini_request
 from app.ai.groq import GroqHTTPException
+from app.ai.groq import request_json as groq_request
 from app.core.config import settings
 
 
@@ -27,6 +28,31 @@ def test_429_uses_gemini_without_retry():
          patch('app.ai.gemini.request_json', return_value=good_response()) as gemini:
         assert fallback_request('p', {}, ExtractedBrief).title == 'Analyst'
     assert groq.call_count == 1 and gemini.call_count == 1
+
+
+def test_groq_json_validation_400_retries_once_then_uses_gemini(monkeypatch):
+    monkeypatch.setattr(settings, 'groq_api_key', SecretStr('test-groq-key'))
+    response = httpx.Response(400, request=httpx.Request('POST', 'https://example.test'),
+                              json={'error': {'type': 'invalid_request_error',
+                                              'code': 'json_validate_failed',
+                                              'message': 'Generated JSON does not match expected schema'}})
+    with patch('app.ai.groq.httpx.post', return_value=response) as http_post, \
+         patch('app.ai.gemini.request_json', return_value=good_response()) as gemini:
+        assert fallback_request('p', {}, ExtractedBrief).title == 'Analyst'
+    assert http_post.call_count == 2 and gemini.call_count == 1
+
+
+def test_other_groq_400_does_not_use_gemini(monkeypatch):
+    monkeypatch.setattr(settings, 'groq_api_key', SecretStr('test-groq-key'))
+    response = httpx.Response(400, request=httpx.Request('POST', 'https://example.test'),
+                              json={'error': {'type': 'invalid_request_error',
+                                              'code': 'invalid_request_error',
+                                              'message': 'Invalid request'}})
+    with patch('app.ai.groq.httpx.post', return_value=response), \
+         patch('app.ai.gemini.request_json') as gemini:
+        with pytest.raises(HTTPException):
+            groq_request('p', {}, ExtractedBrief)
+    gemini.assert_not_called()
 
 
 @pytest.mark.parametrize('failure', [GroqHTTPException(503, 'server_error', True, 503),

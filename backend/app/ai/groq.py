@@ -83,8 +83,13 @@ def request_json(instructions: str, data: dict, schema: type[T]) -> T:
                 exc.response.status_code, error_type, code, settings.groq_model, GROQ_ENDPOINT, message,
             )
             status = exc.response.status_code
+            # Groq reports JSON constrained-output incompatibility as a 400
+            # with this code. Treat it as recoverable through Gemini, while
+            # keeping other client errors (bad key, model, malformed request)
+            # non-fallback errors.
+            fallbackable = status == 429 or status >= 500 or (status == 400 and code == "json_validate_failed")
             raise GroqHTTPException(503, f"Groq returned HTTP {status}. Check the model, key or quota.",
-                                    status == 429 or status >= 500, provider_status=status) from None
+                                    fallbackable, provider_status=status) from None
         except httpx.RequestError as exc:
             raise GroqHTTPException(503, "Could not reach Groq. Try again later.", True) from exc
         try:

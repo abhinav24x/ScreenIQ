@@ -95,7 +95,11 @@ export interface IntegrityReport {
   session_flags: { code: string; reason: string; question_ids: string[] }[]
 }
 export interface Candidate { id: string; name: string; job_id: string; status: string; report: Report | null }
-export interface CandidateWithJob extends Candidate { jobTitle: string; isDemo: boolean }
+export interface CandidateWithJob extends Candidate {
+  jobTitle: string
+  isDemo: boolean
+  questionFieldLabels: Record<string, Record<string, string>>
+}
 export interface DemoResult { job_id: string; title: string; evaluation_provider: 'development'; candidates: { id: string; name: string; outcome: Report['outcome'] }[] }
 
 export interface ScreeningInfo { id: string; title: string; company: string; location: string; question_count: number }

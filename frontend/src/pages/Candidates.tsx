@@ -6,6 +6,17 @@ import { IntegrityPanel } from '../components/IntegrityPanel'
 import { Badge, errorMessage, Notice, outcomeLabel } from '../components/UI'
 import { api } from '../services/api'
 
+function readableAnswer(value: unknown): string {
+  if (value === null || value === undefined || value === '') return 'Not provided'
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
+
+function readableField(key: string, labels: Record<string, string>) {
+  return labels[key] || key.replace(/_/g, ' ').replace(/^./, char => char.toUpperCase())
+}
+
 export function CandidateTable({ candidates }: { candidates: CandidateWithJob[] }) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState(() => new URLSearchParams(window.location.hash.split('?')[1]).get('status') || 'all')
@@ -63,6 +74,14 @@ export function CandidateDetail({ candidate, mode, onChanged }: { candidate: Can
       </section>
       <IntegrityPanel integrity={report.integrity} responses={report.responses} />
       <QualitativePanel candidate={current} mode={mode} onEvaluated={c => { setEvaluated(c); onChanged() }} />
-      <section className="panel p-6"><h2 className="panel-title">Original responses</h2>{report.responses.map(r => <div className="check-row" key={r.question_id}><div><strong>{r.question}</strong><p className="evidence whitespace-pre-wrap">{r.answer == null ? 'Not answered' : typeof r.answer === 'object' ? JSON.stringify(r.answer, null, 2) : String(r.answer)}</p></div></div>)}</section>
+      <section className="panel p-6"><h2 className="panel-title">Original responses</h2>{report.responses.map(r => {
+        const labels = candidate.questionFieldLabels[r.question_id] || {}
+        const grouped = r.answer !== null && typeof r.answer === 'object' && !Array.isArray(r.answer)
+        return <div className="check-row" key={r.question_id}><div className="w-full"><strong>{r.question}</strong>
+          {grouped ? <div className="mt-3 grid gap-2 sm:grid-cols-2">{Object.entries(r.answer as Record<string, unknown>).map(([key, value]) => <div className="field-box" key={key}>
+            <p className="field-hint">{readableField(key, labels)}</p><strong className="text-sm text-[#294332]">{readableAnswer(value)}</strong>
+          </div>)}</div> : <p className="evidence whitespace-pre-wrap">{readableAnswer(r.answer)}</p>}
+        </div></div>
+      })}</section>
     </div>}</>
 }

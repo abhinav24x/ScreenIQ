@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     ai_mode: Literal["groq", "development"] = "groq"
     groq_model: str = "openai/gpt-oss-20b"
     question_safety_max: int = Field(default=20, ge=DEFAULT_QUESTION_COUNT, le=HARD_QUESTION_MAX)
+    min_completion_percent: int = Field(default=60, ge=1, le=100)
     groq_api_key: SecretStr = Field(default=SecretStr(""), validation_alias="GROQ_API_KEY")
     web_dist: Path | None = None
 

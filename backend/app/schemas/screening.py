@@ -137,7 +137,7 @@ class CandidateCreate(Schema):
 
 class SubmitAnswer(Schema):
     question_id: str
-    value: StrictBool | StrictFloat | StrictStr | None | dict[str, StrictBool | StrictFloat | StrictStr | None]
+    value: StrictBool | StrictFloat | StrictStr | None | dict[str, StrictBool | StrictFloat | StrictStr | None] = None
 
 
 class CandidateQuestion(Schema):
@@ -164,6 +164,7 @@ class SessionView(Schema):
     job_title: str
     status: str
     answered: int
+    submitted: int
     total: int
     next_question: CandidateQuestion | None
     messages: list["SessionMessage"] = Field(default_factory=list)

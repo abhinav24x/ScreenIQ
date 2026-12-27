@@ -2,7 +2,8 @@ import { ArrowLeft, ArrowRight, FileSearch, UserRound, Users } from 'lucide-reac
 import { useState } from 'react'
 import type { AIStatus, Candidate, CandidateWithJob } from '../types/screening'
 import { QualitativePanel } from '../components/QualitativePanel'
-import { Badge, outcomeLabel } from '../components/UI'
+import { Badge, errorMessage, Notice, outcomeLabel } from '../components/UI'
+import { api } from '../services/api'
 
 export function CandidateTable({ candidates }: { candidates: CandidateWithJob[] }) {
   if (!candidates.length) return <div className="panel empty-state"><span className="empty-icon"><Users size={23} /></span>
@@ -15,12 +16,25 @@ export function CandidateTable({ candidates }: { candidates: CandidateWithJob[] 
 
 export function CandidateDetail({ candidate, mode, onChanged }: { candidate: CandidateWithJob; mode: AIStatus | null; onChanged: () => void }) {
   const [evaluated, setEvaluated] = useState<Candidate | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [error, setError] = useState('')
   const current = evaluated || candidate
   const report = current.report
+  async function checkCompletion() {
+    setChecking(true); setError('')
+    try { setEvaluated(await api.checkCompletion(candidate.id)); onChanged() }
+    catch (e) { setError(errorMessage(e)) } finally { setChecking(false) }
+  }
   return <><a href="#/candidates" className="back-link"><ArrowLeft size={15} />All candidates</a>
     <div className="page-heading"><div><p className="eyebrow">Candidate assessment</p><h1>{candidate.name}</h1><p className="muted">{candidate.jobTitle} · Application {candidate.id.slice(0, 8)}</p></div>
       <Badge tone={report?.outcome === 'meets' ? 'green' : report?.outcome === 'does_not_meet' ? 'red' : 'amber'}>{report ? outcomeLabel(report.outcome) : 'In progress'}</Badge></div>
     {!report ? <div className="panel p-6 muted">The assessment will appear when this screening is complete.</div> : <div className="space-y-5">
+      {error && <Notice>{error}</Notice>}
+      <section className="panel p-6"><h2 className="panel-title">Screening completion</h2>
+        {report.completion ? <p className="muted mb-3">{report.completion.answered} of {report.completion.total} answered · {report.completion.percentage}% complete · Minimum {report.completion.minimum_percent}%</p>
+          : <p className="muted mb-3">This older assessment has no saved completion calculation.</p>}
+        <button className="btn-secondary" disabled={checking} onClick={() => void checkCompletion()}>{checking ? 'Checking…' : 'Recheck completion'}</button>
+      </section>
       {report.facts && Object.keys(report.facts).length > 0 && <section className="panel p-6"><h2 className="panel-title">Screening details</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(report.facts).map(([key, value]) => <div className="field-box" key={key}>
           <p className="field-hint capitalize">{key.replace(/_/g, ' ')}</p><strong className="text-sm text-[#294332]">{typeof value === 'boolean' ? value ? 'Yes' : 'No' : String(value)}</strong></div>)}</div></section>}
@@ -30,6 +44,6 @@ export function CandidateDetail({ candidate, mode, onChanged }: { candidate: Can
           <Badge tone={check.state === 'pass' ? 'green' : check.state === 'fail' ? 'red' : 'amber'}>{check.state}</Badge></div>) : <p className="muted">No mandatory checks configured.</p>}
       </section>
       <QualitativePanel candidate={current} mode={mode} onEvaluated={c => { setEvaluated(c); onChanged() }} />
-      <section className="panel p-6"><h2 className="panel-title">Original responses</h2>{report.responses.map(r => <div className="check-row" key={r.question_id}><div><strong>{r.question}</strong><p className="evidence whitespace-pre-wrap">{typeof r.answer === 'object' ? JSON.stringify(r.answer, null, 2) : String(r.answer)}</p></div></div>)}</section>
+      <section className="panel p-6"><h2 className="panel-title">Original responses</h2>{report.responses.map(r => <div className="check-row" key={r.question_id}><div><strong>{r.question}</strong><p className="evidence whitespace-pre-wrap">{r.answer == null ? 'Not answered' : typeof r.answer === 'object' ? JSON.stringify(r.answer, null, 2) : String(r.answer)}</p></div></div>)}</section>
     </div>}</>
 }

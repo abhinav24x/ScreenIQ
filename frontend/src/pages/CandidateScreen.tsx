@@ -78,6 +78,12 @@ export function CandidateScreen({ jobId }: { jobId: string }) {
       } catch { setError('Could not confirm the save. Check your connection and try again.') }
     } finally { setBusy(false) }
   }
+  async function finishEarly() {
+    if (!session || !window.confirm('Finish now? Unanswered questions will count toward the completion policy.')) return
+    setBusy(true); setError('')
+    try { setSession(await api.finish(session.id)) }
+    catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
+  }
   function reset() {
     remember(jobId, null); setSession(null); setName(''); setResumeId(''); setResumeOpen(false); setError(''); setNotice('')
   }
@@ -106,16 +112,17 @@ export function CandidateScreen({ jobId }: { jobId: string }) {
           <button className="btn-secondary mt-5" onClick={reset}>Start another application</button>
         </section> : <section className="panel candidate-chat">
           <div className="chat-header"><div className="flex items-center justify-between gap-3"><strong>Screening conversation</strong><span className="text-xs font-medium text-slate-500">{session.answered} of {session.total} answered</span></div>
-            <div className="progress-track mt-3"><span style={{ width: `${session.total ? session.answered / session.total * 100 : 0}%` }} /></div></div>
+            <div className="progress-track mt-3"><span style={{ width: `${session.total ? (session.submitted ?? session.answered) / session.total * 100 : 0}%` }} /></div></div>
           <div className="chat-body space-y-5">
             {session.messages.map(message => <div key={message.question_id} className="space-y-2"><div className="chat-bubble">{message.question}</div>
               <div className="answer-bubble">{formatAnswer(message.answer, message.field_labels)}</div></div>)}
             {session.next_question && <div className="space-y-4"><div className="chat-bubble">{session.next_question.text}</div>
               <QuestionAnswer key={session.next_question.id} question={session.next_question} onSubmit={v => void submit(v)} disabled={busy}
-                submitLabel={session.answered + 1 === session.total ? 'Submit answer' : 'Save and continue'} /></div>}
+                submitLabel={(session.submitted ?? session.answered) + 1 === session.total ? 'Submit answer' : 'Save and continue'} /></div>}
           </div>
           <div className="chat-footer"><Clock3 size={14} />Answers are saved after each step. Keep your application ID to resume.
             <span className="block break-all pl-5 text-xs text-slate-500">{session.id}</span></div>
+          <div className="px-5 pb-5"><button className="text-link" disabled={busy} onClick={() => void finishEarly()}>Finish screening now</button></div>
         </section>}
       </>}
     </main><footer className="candidate-footer">ScreenIQ · Recruitment screening</footer>

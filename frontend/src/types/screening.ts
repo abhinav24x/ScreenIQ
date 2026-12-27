@@ -60,12 +60,14 @@ export interface AnswerAssessment {
 }
 export interface QualitativeReport {
   status: 'pending' | 'complete' | 'not_applicable'; provider?: string; model?: string | null; evaluated_at?: string
+  reason?: string
   assessments: AnswerAssessment[]; sources?: { source_id: string; question: string }[]
 }
 export interface Report {
   outcome: 'meets' | 'does_not_meet' | 'needs_review' | 'insufficient_information'
   checks: Check[]
   complete: boolean
+  completion?: { answered: number; total: number; percentage: number; minimum_percent: number; meets_threshold: boolean }
   responses: { question_id: string; question: string; answer: unknown }[]
   facts?: Partial<Record<Signal, boolean | number | string>>
   qualitative?: QualitativeReport
@@ -78,7 +80,7 @@ export interface ScreeningInfo { id: string; title: string; company: string; loc
 export interface PublicField { key: string; label: string; answer_type: SimpleType; options: string[] }
 export interface PublicQuestion { id: string; text: string; answer_type: AnswerType; options: string[]; fields: PublicField[] }
 export interface SessionMessage { question_id: string; question: string; answer: boolean | number | string | null | Record<string, boolean | number | string | null>; field_labels: Record<string, string> }
-export interface ScreeningSession { id: string; job_id: string; job_title: string; status: 'in_progress' | 'complete'; answered: number; total: number; next_question: PublicQuestion | null; messages: SessionMessage[] }
+export interface ScreeningSession { id: string; job_id: string; job_title: string; status: 'in_progress' | 'complete'; answered: number; submitted?: number; total: number; next_question: PublicQuestion | null; messages: SessionMessage[] }
 
 export const emptyQuestion = (): QuestionInput => ({ text: '', answer_type: 'long_text', options: [], signal: 'general', branch: null, fields: [] })
 export const questionInput = ({ text, answer_type, options, signal, branch, fields }: Question): QuestionInput =>

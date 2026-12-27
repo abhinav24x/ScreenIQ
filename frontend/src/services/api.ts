@@ -45,12 +45,14 @@ export const api = {
   candidates: (id: string) => request<Candidate[]>(`/jobs/${id}/candidates`),
   candidate: (id: string) => request<Candidate>(`/candidates/${id}`),
   evaluateCandidate: (id: string) => request<Candidate>(`/candidates/${id}/evaluate`, 'POST'),
+  checkCompletion: (id: string) => request<Candidate>(`/candidates/${id}/check-completion`, 'POST'),
   aiStatus: () => request<AIStatus>('/ai/status'),
   runDemo: () => request<DemoResult>('/demos/larkfield', 'POST'),
   screeningInfo: (id: string) => request<ScreeningInfo>(`/screenings/${id}`),
   startScreening: (id: string, name: string) => request<ScreeningSession>(`/screenings/${id}`, 'POST', { name }),
   application: (id: string) => request<ScreeningSession>(`/applications/${id}`),
   answer: (id: string, question_id: string, value: AnswerValue) => request<ScreeningSession>(`/applications/${id}/answers`, 'POST', { question_id, value }),
+  finish: (id: string) => request<ScreeningSession>(`/applications/${id}/finish`, 'POST'),
   allCandidates: async (jobs: Job[]): Promise<CandidateWithJob[]> => (await Promise.all(jobs.map(async job =>
     (await api.candidates(job.id)).map(candidate => ({ ...candidate, jobTitle: job.title })) ))).flat(),
 }

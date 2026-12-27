@@ -25,7 +25,7 @@ export function QualitativePanel({ candidate, mode, onEvaluated }: {
       <RefreshCw size={16} />{busy ? 'Evaluating…' : report?.status === 'complete' ? 'Run again' : 'Evaluate responses'}</button>}
   </div>
     {error && <div className="mb-4"><Notice>{error}</Notice></div>}
-    {report?.status === 'not_applicable' ? <p className="muted">No open-ended responses were available for qualitative evaluation.</p> :
+    {report?.status === 'not_applicable' ? <p className="muted">{report.reason === 'incomplete_screening' ? 'Screening completion is below the minimum. Qualitative evaluation was skipped.' : 'No open-ended responses were available for qualitative evaluation.'}</p> :
       report?.status !== 'complete' ? <p className="muted">Evaluation is pending. Eligibility checks remain available below.</p> : <>
         <div className="mb-4 flex flex-wrap items-center gap-2"><Badge tone="green">Evaluation complete</Badge>
           <span className="text-xs text-slate-500">{report.provider === 'development' ? 'Development mode · deterministic example' : `Groq · ${report.model || 'model'}`}</span></div>

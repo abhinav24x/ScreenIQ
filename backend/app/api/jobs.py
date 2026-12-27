@@ -5,9 +5,9 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models import Answer, Candidate, Job, Question, Report
 from app.schemas.screening import CandidateCreate, JobCreate, JobView, QuestionList, ScreeningInfo, SessionView, SubmitAnswer
-from app.services.screening import (get_candidate, get_job, publish_job, require_draft, session_view, validate_question_limit,
+from app.services.screening import (finish_candidate, get_candidate, get_job, publish_job, require_draft, session_view, validate_question_limit,
                                     start_candidate, submit_candidate_answer, validate_questions)
-from app.services.evaluation import run_evaluation
+from app.services.evaluation import refresh_completion, run_evaluation
 
 router = APIRouter(prefix="/api", tags=["screening"])
 
@@ -105,6 +105,15 @@ def submit_answer(candidate_id: str, body: SubmitAnswer, db: Session = Depends(g
     return session_view(job, candidate)
 
 
+@router.post("/applications/{candidate_id}/finish", response_model=SessionView)
+def finish_screening(candidate_id: str, db: Session = Depends(get_db)):
+    candidate = get_candidate(db, candidate_id)
+    job = get_job(db, candidate.job_id)
+    finish_candidate(db, job, candidate)
+    db.commit()
+    return session_view(job, candidate)
+
+
 def candidate_summary(candidate: Candidate, db: Session) -> dict:
     report = db.scalar(select(Report).where(Report.candidate_id == candidate.id))
     return {"id": candidate.id, "name": candidate.name, "job_id": candidate.job_id,
@@ -121,6 +130,19 @@ def list_candidates(job_id: str, db: Session = Depends(get_db)):
 @router.get("/candidates/{candidate_id}")
 def read_candidate(candidate_id: str, db: Session = Depends(get_db)):
     return candidate_summary(get_candidate(db, candidate_id), db)
+
+
+@router.post("/candidates/{candidate_id}/check-completion")
+def check_completion(candidate_id: str, db: Session = Depends(get_db)):
+    candidate = get_candidate(db, candidate_id)
+    if candidate.status != "complete":
+        raise HTTPException(409, "Complete the screening before checking the assessment.")
+    report = db.scalar(select(Report).where(Report.candidate_id == candidate_id))
+    if report is None:
+        raise HTTPException(404, "Assessment report not found.")
+    report.result = refresh_completion(get_job(db, candidate.job_id), candidate, report)
+    db.commit()
+    return candidate_summary(candidate, db)
 
 
 @router.post('/candidates/{candidate_id}/evaluate')

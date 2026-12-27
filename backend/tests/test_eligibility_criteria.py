@@ -56,8 +56,9 @@ def test_dynamic_screening_and_unknown_response(client):
         assert response.status_code == 200, response.text
         session = response.json()
     report = client.get(f"/api/candidates/{session['id']}").json()["report"]
-    assert report["outcome"] == "insufficient_information"
-    assert all(check["state"] == "missing" for check in report["checks"])
+    assert report["outcome"] == "does_not_meet"
+    assert report["completion"]["answered"] == 0
+    assert all(check["state"] == "missing" for check in report["checks"] if check["rule"] != "completion")
 
 
 def test_publish_requires_source_and_configured_signals(client):

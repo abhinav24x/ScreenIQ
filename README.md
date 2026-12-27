@@ -59,6 +59,13 @@ and accepts values from 5 through 50. Restart the backend after changing it. Low
 does not rewrite saved projects, but generation and edits above the new ceiling are rejected until
 the count is reduced or the ceiling is raised.
 
+Screenings require at least `SCREENIQ_MIN_COMPLETION_PERCENT` percent of applicable questions
+to have responses. The default is 60, and valid values are 1–100. Blank, whitespace-only and null
+answers count as unanswered. Explicit text such as “I don't know”, “N/A” and “Nil” counts as a
+response. A grouped question counts as answered when every field has a response. Below the
+threshold, the report records a failed completion check for recruiter review. Existing reports
+are unchanged until a recruiter selects **Recheck completion**.
+
 ## Hosted deployment
 
 The hosted layout uses Vercel for the frontend, Render for FastAPI and Supabase PostgreSQL for persistent storage. Local development continues to use SQLite by default. Existing local records are not automatically copied to Supabase.

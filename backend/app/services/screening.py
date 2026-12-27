@@ -5,6 +5,7 @@ from app.ai.responsible import check_questions
 from app.core.config import settings
 from app.models import Answer, Candidate, Job, Question, Report
 from app.rules.screening import evaluate
+from app.rules.completion import apply_completion_policy, completion_summary
 from app.schemas.screening import CandidateField, CandidateQuestion, FieldInput, QuestionInput, Requirements, SessionMessage, SessionView
 
 
@@ -68,11 +69,18 @@ def submit_candidate_answer(db: Session, job: Job, candidate: Candidate, questio
     question = next(q for q in job.questions if q.id == question_id)
     if not valid_value(question, value):
         raise HTTPException(422, 'Answer does not match the question type')
+    value = normalize_answer(question, value)
     candidate.answers.append(Answer(question_id=question.id, value=value))
     db.flush()
     if session_view(job, candidate).next_question is None:
-        candidate.status = 'complete'
-        create_report(db, job, candidate)
+        finish_candidate(db, job, candidate)
+
+
+def finish_candidate(db: Session, job: Job, candidate: Candidate):
+    if candidate.status == 'complete':
+        raise HTTPException(409, 'Screening is already complete')
+    candidate.status = 'complete'
+    create_report(db, job, candidate)
 
 
 def validate_questions(job: Job, questions: list[QuestionInput], publishing: bool = False):
@@ -123,18 +131,30 @@ def validate_questions(job: Job, questions: list[QuestionInput], publishing: boo
 
 def valid_value(question: QuestionInput | Question, value: object) -> bool:
     kind = question.answer_type
-    if value is None and kind != "structured":
+    if value is None or (isinstance(value, str) and not value.strip()):
         return True
     if kind == "structured":
         fields = question.fields
-        if not isinstance(value, dict) or set(value) != {field["key"] if isinstance(field, dict) else field.key for field in fields}:
+        keys = {field["key"] if isinstance(field, dict) else field.key for field in fields}
+        if not isinstance(value, dict) or not set(value) <= keys:
             return False
         return all(valid_value(field if not isinstance(field, dict) else FieldInput.model_validate(field),
-                               value[field["key"] if isinstance(field, dict) else field.key]) for field in fields)
+                               value.get(field["key"] if isinstance(field, dict) else field.key)) for field in fields)
     if kind == "yes_no": return isinstance(value, bool)
     if kind == "numeric": return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
     if kind == "multiple_choice": return isinstance(value, str) and value in question.options
     return isinstance(value, str) and bool(value.strip()) and len(value) <= 10000
+
+
+def normalize_answer(question: Question, value: object):
+    if question.answer_type == "structured":
+        values = value if isinstance(value, dict) else {}
+        return {field["key"]: normalize_scalar(values.get(field["key"])) for field in question.fields}
+    return normalize_scalar(value)
+
+
+def normalize_scalar(value):
+    return None if value is None or (isinstance(value, str) and not value.strip()) else value
 
 
 def active_questions(job: Job, candidate: Candidate) -> list[Question]:
@@ -153,7 +173,7 @@ def active_questions(job: Job, candidate: Candidate) -> list[Question]:
 def session_view(job: Job, candidate: Candidate) -> SessionView:
     questions = active_questions(job, candidate)
     answered = {answer.question_id for answer in candidate.answers}
-    next_question = next((q for q in questions if q.id not in answered), None)
+    next_question = None if candidate.status == 'complete' else next((q for q in questions if q.id not in answered), None)
     public_question = None
     if next_question:
         fields = [CandidateField(key=f["key"], label=f["label"], answer_type=f["answer_type"], options=f["options"])
@@ -164,8 +184,9 @@ def session_view(job: Job, candidate: Candidate) -> SessionView:
     messages = [SessionMessage(question_id=q.id, question=q.text, answer=answers[q.id],
                                field_labels={f["key"]: f["label"] for f in q.fields})
                 for q in job.questions if q.id in answers]
+    summary = completion_summary(questions, answers, settings.min_completion_percent)
     return SessionView(id=candidate.id, job_id=job.id, job_title=job.title, status=candidate.status,
-                       answered=len(answered), total=len(questions),
+                       answered=summary["answered"], submitted=sum(q.id in answered for q in questions), total=len(questions),
                        next_question=public_question, messages=messages)
 
 
@@ -180,7 +201,8 @@ def create_report(db: Session, job: Job, candidate: Candidate):
             signal = part["signal"]
             if signal == "general":
                 continue
-            value = answers[question.id][part["key"]] if question.answer_type == "structured" else answers[question.id]
+            raw = answers[question.id]
+            value = (raw.get(part["key"]) if isinstance(raw, dict) else None) if question.answer_type == "structured" else raw
             if signal == "salary" and isinstance(value, str):
                 try:
                     from math import isfinite
@@ -190,10 +212,13 @@ def create_report(db: Session, job: Job, candidate: Candidate):
                 except ValueError:
                     pass
             signals[signal] = value
-    result = evaluate(Requirements.model_validate(job.requirements), signals, complete=True)
+    completion = completion_summary(active_questions(job, candidate), answers, settings.min_completion_percent)
+    result = apply_completion_policy(evaluate(Requirements.model_validate(job.requirements), signals, complete=True), completion)
     result['facts'] = signals
     from app.services.evaluation import open_responses
-    result['qualitative'] = {'status': 'pending' if open_responses(job, candidate) else 'not_applicable', 'assessments': []}
-    result["responses"] = [{"question_id": q.id, "question": q.text, "answer": answers[q.id]}
-                           for q in job.questions if q.id in answers]
+    result['qualitative'] = {'status': 'pending' if completion["meets_threshold"] and open_responses(job, candidate) else 'not_applicable', 'assessments': []}
+    if not completion["meets_threshold"]:
+        result['qualitative']['reason'] = 'incomplete_screening'
+    result["responses"] = [{"question_id": q.id, "question": q.text, "answer": answers.get(q.id)}
+                           for q in active_questions(job, candidate)]
     db.add(Report(candidate_id=candidate.id, result=result))

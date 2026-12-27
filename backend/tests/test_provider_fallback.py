@@ -102,6 +102,20 @@ def test_gemini_retries_one_transient_503(monkeypatch):
     assert post.call_count == 2
 
 
+def test_gemini_request_uses_provider_json_schema(monkeypatch):
+    monkeypatch.setattr(settings, 'gemini_api_key', SecretStr('test-gemini-key'))
+    response = httpx.Response(200, request=httpx.Request('POST', 'https://example.test'),
+                              json={'candidates': [{'content': {'parts': [
+                                  {'text': good_response().model_dump_json()}]}}]})
+    with patch('app.ai.gemini.httpx.post', return_value=response) as post:
+        result = gemini_request('p', {}, ExtractedBrief)
+    assert result.title == 'Analyst'
+    payload = post.call_args.kwargs['json']
+    assert payload['generationConfig']['responseMimeType'] == 'application/json'
+    assert payload['generationConfig']['responseJsonSchema'] == ExtractedBrief.model_json_schema()
+    assert payload['generationConfig']['maxOutputTokens'] == 4096
+
+
 def test_gemini_key_is_not_required_when_groq_succeeds(monkeypatch):
     monkeypatch.setattr(settings, 'gemini_api_key', SecretStr(''))
     with patch('app.ai.groq.request_json', return_value=good_response()):

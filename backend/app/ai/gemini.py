@@ -28,7 +28,12 @@ def request_json(instructions: str, data: dict, schema: type[T]) -> T:
     payload = {
         'systemInstruction': {'parts': [{'text': instructions + json.dumps(schema.model_json_schema())}]},
         'contents': [{'role': 'user', 'parts': [{'text': json.dumps(data, ensure_ascii=False)}]}],
-        'generationConfig': {'responseMimeType': 'application/json', 'temperature': 0.2},
+        'generationConfig': {
+            'responseMimeType': 'application/json',
+            'responseJsonSchema': schema.model_json_schema(),
+            'maxOutputTokens': 4096,
+            'temperature': 0.2,
+        },
     }
     response = None
     for attempt in range(2):
@@ -61,9 +66,19 @@ def request_json(instructions: str, data: dict, schema: type[T]) -> T:
             raise HTTPException(503, 'Gemini fallback could not be reached. Try again later.') from None
     try:
         content = response.json()['candidates'][0]['content']['parts'][0]['text']
+    except (ValueError, KeyError, IndexError, TypeError):
+        logger.warning('Gemini fallback returned invalid structured response reason=missing_text model=%s',
+                       settings.gemini_model)
+        raise HTTPException(502, 'Gemini fallback returned an invalid structured response.') from None
+    try:
         return schema.model_validate_json(content)
-    except (ValueError, KeyError, IndexError, TypeError, ValidationError):
-        logger.warning('Gemini fallback returned invalid structured response model=%s', settings.gemini_model)
+    except ValidationError:
+        logger.warning('Gemini fallback returned invalid structured response reason=schema_validation model=%s',
+                       settings.gemini_model)
+        raise HTTPException(502, 'Gemini fallback returned an invalid structured response.') from None
+    except ValueError:
+        logger.warning('Gemini fallback returned invalid structured response reason=invalid_json model=%s',
+                       settings.gemini_model)
         raise HTTPException(502, 'Gemini fallback returned an invalid structured response.') from None
 
 

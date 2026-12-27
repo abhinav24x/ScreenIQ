@@ -22,7 +22,9 @@ Do not judge relevance by answer length or keyword overlap alone: a brief answer
 correctly answers the question, and valid alternative wording or technically correct explanations count. Use exact
 verbatim substrings of the answer as evidence. Never invent quotes,
 experience or motives. Use unclear when evidence is absent or incomplete. Describe observations and uncertainties
-in strengths, concerns and missing_information. Avoid protected traits and unsupported inferences. Do not rank
+in strengths, concerns and missing_information. Return only the primary one or two relevant qualities and at most
+two strengths, two concerns, and two missing-information items per answer. Keep each explanation concise. Avoid
+protected traits and unsupported inferences. Do not rank
 candidates or recommend hiring or rejection. Recommend recruiter_review or clarify_with_candidate only.
 JSON schema follows:\n"""
 

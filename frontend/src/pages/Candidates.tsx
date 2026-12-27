@@ -45,6 +45,7 @@ export function CandidateDetail({ candidate, mode, onChanged }: { candidate: Can
       <section className="panel p-6"><h2 className="panel-title">Assessment summary</h2>
         <div className="summary-grid"><div className="field-box"><p className="field-hint">Outcome</p><strong>{outcomeLabel(report.outcome)}</strong></div>
           <div className="field-box"><p className="field-hint">Completion</p><strong>{report.completion ? `${report.completion.percentage}%` : 'Unavailable'}</strong></div>
+          <div className="field-box"><p className="field-hint">Answer relevance</p><strong>{report.qualitative?.relevance_score !== undefined ? `${report.qualitative.relevance_score}%` : report.qualitative?.status === 'pending' ? 'Pending review' : 'Unavailable'}</strong></div>
           <div className="field-box"><p className="field-hint">Checks to review</p><strong>{report.checks.filter(c => c.state === 'review' || c.state === 'missing').length}</strong></div></div>
       </section>
       <section className="panel p-6"><h2 className="panel-title">Screening completion</h2>

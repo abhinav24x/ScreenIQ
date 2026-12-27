@@ -61,12 +61,14 @@ export interface Check { rule: string; state: 'pass' | 'fail' | 'missing' | 'rev
 export interface QualityAssessment { quality: string; assessment: string; evidence: string[]; support: 'supported' | 'limited' | 'unclear' }
 export interface Finding { description: string; evidence: string }
 export interface AnswerAssessment {
-  source_id: string; qualities: QualityAssessment[]; strengths: Finding[]; concerns: Finding[]; missing_information: string[]
+  source_id: string; relevance: 'relevant' | 'partially_relevant' | 'irrelevant' | 'uncertain'; relevance_reason: string
+  qualities: QualityAssessment[]; strengths: Finding[]; concerns: Finding[]; missing_information: string[]
   uncertainty: 'low' | 'medium' | 'high'; recommendation: 'recruiter_review' | 'clarify_with_candidate'
 }
 export interface QualitativeReport {
   status: 'pending' | 'complete' | 'not_applicable'; provider?: string; model?: string | null; evaluated_at?: string
-  reason?: string
+  reason?: string; relevance_score?: number
+  relevance_summary?: { relevant: number; partially_relevant: number; irrelevant: number; uncertain: number }
   assessments: AnswerAssessment[]; sources?: { source_id: string; question: string }[]
 }
 export interface Report {

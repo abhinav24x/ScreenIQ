@@ -66,12 +66,14 @@ def test_configured_threshold_and_explicit_rule_failure(client, monkeypatch):
     assert report_for(client, session)["outcome"] == "does_not_meet"
 
 
-def test_complete_screening_can_meet_configured_rules(client):
+def test_open_answer_screening_waits_for_relevance_evaluation(client):
     questions = [{"text": "Can you work weekends?", "answer_type": "yes_no", "signal": "weekends"}]
     questions += [{"text": f"Describe example {i}.", "answer_type": "long_text"} for i in range(4)]
     session = submit(client, make_session(client, questions, {"rules": {"require_weekends": True}}),
                      [True, "Relevant example A", "Relevant example B", "Relevant example C", "Relevant example D"])
-    assert report_for(client, session)["outcome"] == "meets"
+    report = report_for(client, session)
+    assert report["outcome"] == "needs_review"
+    assert next(c for c in report["checks"] if c["rule"] == "answer_relevance")["state"] == "review"
 
 
 @pytest.mark.parametrize("answer", ["I don't know", "N/A", "Nil", "Unrelated answer"])

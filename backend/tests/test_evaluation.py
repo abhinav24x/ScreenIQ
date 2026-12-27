@@ -11,6 +11,7 @@ from test_screening import client
 def evaluation_payload(source_id, quote='I would listen first'):
     return {'assessments': [{
         'source_id': source_id,
+        'relevance': 'relevant', 'relevance_reason': 'It addresses the question with a relevant action.',
         'qualities': [{'quality': 'empathy', 'assessment': 'Listening is described.',
                        'evidence': [quote], 'support': 'supported'}],
         'strengths': [{'description': 'Starts by listening.', 'evidence': quote}],
@@ -60,7 +61,9 @@ def test_evaluation_pipeline_preserves_failed_rule(client, monkeypatch):
     response = client.post(f'/api/candidates/{cid}/evaluate')
     assert response.status_code == 200, response.text
     report = response.json()['report']
-    assert report['outcome'] == 'does_not_meet' and report['checks'] == before['checks']
+    assert report['outcome'] == 'does_not_meet'
+    assert next(c for c in report['checks'] if c['rule'] == 'weekends')['state'] == 'fail'
+    assert next(c for c in report['checks'] if c['rule'] == 'answer_relevance')['state'] == 'review'
     assert report['qualitative']['provider'] == 'development'
     assert report['qualitative']['assessments'][0]['qualities'][0]['evidence'][0] in session['messages'][1]['answer']
 
@@ -68,3 +71,52 @@ def test_evaluation_pipeline_preserves_failed_rule(client, monkeypatch):
 def test_no_open_answers_needs_no_model():
     result = evaluate_answers([])
     assert result['status'] == 'not_applicable' and result['assessments'] == []
+
+
+def assessed_result(sources, labels):
+    points = {'relevant': 100, 'partially_relevant': 50, 'irrelevant': 0, 'uncertain': 50}
+    counts = {kind: labels.count(kind) for kind in points}
+    return {'provider': 'test', 'model': 'test-model', 'status': 'complete',
+            'relevance_score': round(sum(points[item] for item in labels) / len(labels)),
+            'relevance_summary': counts,
+            'assessments': [{'source_id': source['source_id'], 'relevance': label,
+                             'relevance_reason': f'Test semantic classification: {label}.',
+                             'qualities': [], 'strengths': [], 'concerns': [], 'missing_information': [],
+                             'uncertainty': 'low', 'recommendation': 'recruiter_review'}
+                            for source, label in zip(sources, labels)]}
+
+
+@pytest.mark.parametrize(('answers', 'labels', 'score', 'outcome'), [
+    (['Hi'] * 5, ['irrelevant'] * 5, 0, 'does_not_meet'),
+    (['asdfgh'] * 5, ['irrelevant'] * 5, 0, 'does_not_meet'),
+    (['How are you?'] * 5, ['irrelevant'] * 5, 0, 'does_not_meet'),
+    (['The resource was not found.'] * 5, ['relevant'] * 5, 100, 'meets'),
+    (['HTTP 404 means the requested resource was not found; I would verify the URL and route.'] * 5,
+     ['relevant'] * 5, 100, 'meets'),
+    (['The resource was not found.'] * 2 + ['Hi'] * 3,
+     ['relevant'] * 2 + ['irrelevant'] * 3, 40, 'does_not_meet'),
+])
+def test_semantic_relevance_changes_score_and_screening_decision(client, answers, labels, score, outcome):
+    job = client.post('/api/jobs', json={'title': 'Backend Engineer'}).json()
+    questions = [{'text': 'What does HTTP 404 mean?', 'answer_type': 'long_text'} for _ in answers]
+    assert client.put(f"/api/jobs/{job['id']}/questions", json={'questions': questions}).status_code == 200
+    assert client.post(f"/api/jobs/{job['id']}/publish").status_code == 200
+    session = client.post(f"/api/screenings/{job['id']}", json={'name': 'Fictional Candidate'}).json()
+    for answer in answers:
+        response = client.post(f"/api/applications/{session['id']}/answers", json={
+            'question_id': session['next_question']['id'], 'value': answer})
+        assert response.status_code == 200, response.text
+        session = response.json()
+    initial = client.get(f"/api/candidates/{session['id']}").json()['report']
+    assert initial['outcome'] == 'needs_review'
+    assert next(c for c in initial['checks'] if c['rule'] == 'answer_relevance')['state'] == 'review'
+    sources = [{'source_id': message['question_id'], 'question': message['question'], 'answer': message['answer']}
+               for message in session['messages']]
+    with patch('app.services.evaluation.evaluate_answers', return_value=assessed_result(sources, labels)):
+        response = client.post(f"/api/candidates/{session['id']}/evaluate")
+    assert response.status_code == 200, response.text
+    report = response.json()['report']
+    assert report['qualitative']['relevance_score'] == score
+    assert report['outcome'] == outcome
+    assert next(c for c in report['checks'] if c['rule'] == 'answer_relevance')['state'] == (
+        'fail' if outcome == 'does_not_meet' else 'pass')

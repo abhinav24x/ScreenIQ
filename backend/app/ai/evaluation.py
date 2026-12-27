@@ -26,6 +26,8 @@ class Finding(Schema):
 
 class AnswerAssessment(Schema):
     source_id: str
+    relevance: Literal['relevant', 'partially_relevant', 'irrelevant', 'uncertain']
+    relevance_reason: str = Field(min_length=1, max_length=1000)
     qualities: list[QualityAssessment] = Field(min_length=1, max_length=8)
     strengths: list[Finding] = Field(max_length=5)
     concerns: list[Finding] = Field(max_length=5)
@@ -41,7 +43,8 @@ class Evaluation(Schema):
 def development_evaluation(sources: list[dict]) -> Evaluation:
     """Offline example only. Quotes are taken directly from the submitted answer."""
     return Evaluation(assessments=[AnswerAssessment(
-        source_id=s['source_id'],
+        source_id=s['source_id'], relevance='uncertain',
+        relevance_reason='Development mode does not make semantic relevance decisions.',
         qualities=[QualityAssessment(quality='communication', assessment='Development example records the response for human review.',
                                      evidence=[s['answer'][:160]], support='unclear')],
         strengths=[], concerns=[], missing_information=['Qualitative interpretation requires recruiter review.'],
@@ -73,4 +76,9 @@ def evaluate_answers(sources: list[dict], provider: str | None = None) -> dict:
             quotes.extend(quality.evidence)
         if any(not quote.strip() or quote not in originals[assessment.source_id] for quote in quotes):
             raise HTTPException(502, 'Evaluation evidence did not match the candidate response. Retry the evaluation.')
-    return {**provenance, 'status': 'complete', **result.model_dump()}
+    points = {'relevant': 100, 'partially_relevant': 50, 'irrelevant': 0, 'uncertain': 50}
+    counts = {kind: sum(item.relevance == kind for item in result.assessments)
+              for kind in points}
+    score = round(sum(points[item.relevance] for item in result.assessments) / len(result.assessments))
+    return {**provenance, 'status': 'complete', 'relevance_score': score,
+            'relevance_summary': counts, **result.model_dump()}

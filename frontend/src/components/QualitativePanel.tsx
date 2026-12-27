@@ -26,11 +26,14 @@ export function QualitativePanel({ candidate, mode, onEvaluated }: {
   </div>
     {error && <div className="mb-4"><Notice>{error}</Notice></div>}
     {report?.status === 'not_applicable' ? <p className="muted">{report.reason === 'incomplete_screening' ? 'Screening completion is below the minimum. Qualitative evaluation was skipped.' : 'No open-ended responses were available for qualitative evaluation.'}</p> :
-      report?.status !== 'complete' ? <p className="muted">Evaluation is pending. Eligibility checks remain available below.</p> : <>
-        <div className="mb-4 flex flex-wrap items-center gap-2"><Badge tone="green">Evaluation complete</Badge>
-          <span className="text-xs text-slate-500">{report.provider === 'development' ? 'Development mode · deterministic example' : `Groq · ${report.model || 'model'}`}</span></div>
+      report?.status !== 'complete' ? <p className="muted">Evaluation is pending. The candidate remains under review until open-ended answers are checked for relevance.</p> : <>
+        <div className="mb-4 flex flex-wrap items-center gap-2"><Badge tone={report.relevance_summary?.uncertain ? 'amber' : (report.relevance_score ?? 0) < 50 ? 'red' : 'green'}>Evaluation complete</Badge>
+          <span className="text-xs text-slate-500">Answer relevance · {report.relevance_score ?? 0}%</span>
+          <span className="text-xs text-slate-500">{report.provider === 'development' ? 'Development mode · semantic classification unavailable' : `${label(report.provider || 'AI')} · ${report.model || 'model'}`}</span></div>
         {report.assessments.map(a => <article key={a.source_id} className="field-box mb-4">
           <h3 className="mb-3 font-semibold">{report.sources?.find(s => s.source_id === a.source_id)?.question || 'Response'}</h3>
+          <div className="check-row"><div><strong>Answer relevance · {label(a.relevance)}</strong><p className="muted">{a.relevance_reason}</p></div>
+            <Badge tone={a.relevance === 'relevant' ? 'green' : a.relevance === 'irrelevant' ? 'red' : 'amber'}>{a.relevance.replace(/_/g, ' ')}</Badge></div>
           {a.qualities.map((q, i) => <div key={i} className="check-row"><div><strong>{label(q.quality)}</strong><p className="muted">{q.assessment}</p>
             {q.evidence.map((quote, j) => <blockquote className="evidence" key={j}>“{quote}”</blockquote>)}</div><Badge tone={q.support === 'supported' ? 'green' : 'amber'}>{q.support}</Badge></div>)}
           {([['Strengths', a.strengths], ['Concerns', a.concerns]] as const).map(([title, findings]) => findings.length > 0 && <div key={title} className="mt-3"><h4 className="label">{title}</h4>

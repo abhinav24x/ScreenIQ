@@ -12,6 +12,40 @@ from app.rules.screening import evaluate
 from app.schemas.screening import Requirements
 
 
+def apply_answer_relevance(result: dict, qualitative: dict) -> dict:
+    checks = [check for check in result.get('checks', []) if check.get('rule') != 'answer_relevance']
+    state = reason = None
+    evidence = {}
+    if qualitative.get('status') == 'pending':
+        state = 'review'
+        reason = 'Open-ended answers need semantic relevance evaluation before this candidate can pass.'
+        evidence = {'answers_to_evaluate': qualitative.get('answer_count', 0)}
+    elif qualitative.get('status') == 'complete' and qualitative.get('relevance_score') is not None:
+        summary = qualitative.get('relevance_summary', {})
+        score = qualitative['relevance_score']
+        evidence = {'score': score, **summary}
+        if summary.get('uncertain', 0):
+            state = 'review'
+            reason = 'Some answers could not be confidently classified for relevance.'
+        elif score < 50:
+            state = 'fail'
+            reason = 'Most open-ended answers did not address their questions.'
+        else:
+            state = 'pass'
+            reason = 'Open-ended answers addressed their corresponding questions.'
+    if state:
+        checks.append({'rule': 'answer_relevance', 'state': state, 'reason': reason, 'evidence': evidence})
+    if any(check['state'] == 'fail' for check in checks):
+        outcome = 'does_not_meet'
+    elif not result.get('complete', False) or any(check['state'] == 'missing' for check in checks):
+        outcome = 'insufficient_information'
+    elif any(check['state'] == 'review' for check in checks) or not checks:
+        outcome = 'needs_review'
+    else:
+        outcome = 'meets'
+    return {**result, 'checks': checks, 'outcome': outcome}
+
+
 def open_responses(job: Job, candidate: Candidate) -> list[dict]:
     answers = {a.question_id: a.value for a in candidate.answers}
     review_signals = {f"criterion:{c['id']}" for c in job.requirements.get("rules", {}).get("criteria", [])
@@ -46,7 +80,10 @@ def refresh_completion(job: Job, candidate: Candidate, report: Report) -> dict:
         current["qualitative"] = {"status": "not_applicable", "reason": "incomplete_screening", "assessments": []}
     elif completion["meets_threshold"] and qualitative.get("reason") == "incomplete_screening":
         current["qualitative"] = {"status": "pending" if open_responses(job, candidate) else "not_applicable", "assessments": []}
-    return current
+    qualitative = current.get('qualitative', {})
+    if qualitative.get('status') == 'pending' and not qualitative.get('answer_count'):
+        qualitative = {**qualitative, 'answer_count': len(open_responses(job, candidate))}
+    return apply_answer_relevance(current, qualitative)
 
 
 def run_evaluation(db: Session, job: Job, candidate: Candidate, provider: str | None = None, commit: bool = True) -> Report:
@@ -66,7 +103,8 @@ def run_evaluation(db: Session, job: Job, candidate: Candidate, provider: str | 
     result = evaluate_answers(sources, provider=provider)
     result['sources'] = [{'source_id': s['source_id'], 'question': s['question']} for s in sources]
     result['evaluated_at'] = datetime.now(timezone.utc).isoformat()
-    report.result = {**current, 'qualitative': result}
+    current['qualitative'] = result
+    report.result = apply_answer_relevance(current, result)
     if commit:
         db.commit()
     return report

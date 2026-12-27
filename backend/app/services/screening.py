@@ -215,10 +215,13 @@ def create_report(db: Session, job: Job, candidate: Candidate):
     completion = completion_summary(active_questions(job, candidate), answers, settings.min_completion_percent)
     result = apply_completion_policy(evaluate(Requirements.model_validate(job.requirements), signals, complete=True), completion)
     result['facts'] = signals
-    from app.services.evaluation import open_responses
-    result['qualitative'] = {'status': 'pending' if completion["meets_threshold"] and open_responses(job, candidate) else 'not_applicable', 'assessments': []}
+    from app.services.evaluation import apply_answer_relevance, open_responses
+    sources = open_responses(job, candidate)
+    result['qualitative'] = {'status': 'pending' if completion["meets_threshold"] and sources else 'not_applicable',
+                             'answer_count': len(sources), 'assessments': []}
     if not completion["meets_threshold"]:
         result['qualitative']['reason'] = 'incomplete_screening'
+    result = apply_answer_relevance(result, result['qualitative'])
     result["responses"] = [{"question_id": q.id, "question": q.text, "answer": answers.get(q.id)}
                            for q in active_questions(job, candidate)]
     db.add(Report(candidate_id=candidate.id, result=result))

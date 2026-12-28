@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field
 from sqlalchemy.orm import Session
 
-from app.ai.service import extract_brief, generate_questions, metadata, validate_generated_questions
+from app.ai.service import apply_explicit_experience_range, extract_brief, generate_questions, metadata, validate_generated_questions
 from app.core.database import get_db
 from app.core.config import settings
 from app.models import Job, Question
@@ -81,12 +81,64 @@ def requirements_for_uncovered_rules(requirements: Requirements, covered_signals
     return result
 
 
+def question_for_rule(signal: str, label: str, answer_type: str) -> QuestionInput:
+    if signal == "experience_years":
+        text = "How many years of relevant professional experience do you have?"
+    elif signal == "banking_experience":
+        text = "Do you have professional experience in banking?"
+    elif signal == "rotating_shifts":
+        text = "Can you work rotating shifts?"
+    elif signal == "weekends":
+        text = "Can you work weekends when scheduled?"
+    elif signal == "salary":
+        text = "What are your salary expectations?"
+    elif signal == "language":
+        language = label.removeprefix("Required language: ")
+        text = f"Which languages can you use professionally, including {language}?"
+    elif answer_type == "yes_no":
+        text = f"Do you have experience with {label}?"
+    elif answer_type == "numeric":
+        text = f"How many years of experience do you have with {label}?"
+    else:
+        text = f"Describe your experience with {label}. Give one concrete example and explain your contribution."
+    return QuestionInput(text=text, answer_type=answer_type, signal=signal)
+
+
+def fill_missing_rule_questions(requirements: Requirements, existing_count: int,
+                                questions: list[QuestionInput]) -> list[QuestionInput]:
+    """Replace generated questions that missed a required signal with safe mapped prompts."""
+    gaps = question_coverage(requirements, questions)
+    missing = {item["signal"] for item in gaps}
+    if not missing:
+        return questions
+    configured = set(configured_question_rules(requirements))
+    already_covered = configured - missing
+    used_indexes: set[int] = set()
+    for gap in gaps:
+        candidate = None
+        for index in range(existing_count, len(questions)):
+            if index in used_indexes:
+                continue
+            question = questions[index]
+            signals = ({field.signal for field in question.fields} if question.answer_type == "structured"
+                       else {question.signal})
+            if not signals.intersection(already_covered):
+                candidate = index
+                break
+        if candidate is None:
+            continue
+        questions[candidate] = question_for_rule(gap["signal"], gap["label"], gap["answer_type"])
+        used_indexes.add(candidate)
+    return questions
+
+
 @router.post("/jobs/{job_id}/generate-questions", response_model=DraftResult)
 def generate_for_job(job_id: str, body: QuestionList | None = None, db: Session = Depends(get_db)):
     job = get_job(db, job_id)
     require_draft(job)
     requirements = Requirements.model_validate(job.requirements)
     validate_question_limit(requirements)
+    apply_explicit_experience_range(requirements, job.brief)
     existing = body.questions if body is not None else [QuestionInput.model_validate(question, from_attributes=True) for question in job.questions]
     if len(existing) > requirements.max_questions:
         raise HTTPException(422, "Existing questions exceed the configured question limit.")
@@ -98,6 +150,7 @@ def generate_for_job(job_id: str, body: QuestionList | None = None, db: Session 
     remaining_count = requirements.max_questions - len(existing)
     if remaining_count == 0:
         validate_questions(job, existing, publishing=True)
+        job.requirements = requirements.model_dump()
         job.questions = [Question(position=index, **question.model_dump()) for index, question in enumerate(existing)]
         db.commit()
         return {**metadata(), "job": job}
@@ -116,6 +169,8 @@ def generate_for_job(job_id: str, body: QuestionList | None = None, db: Session 
                         update={"question_position": question.branch.question_position + len(existing)})})
                 generated.append(question)
             combined = [*existing, *generated]
+            validate_questions(job, combined)
+            combined = fill_missing_rule_questions(requirements, len(existing), combined)
             validate_questions(job, combined, publishing=True)
             break
         except HTTPException as exc:
@@ -124,6 +179,7 @@ def generate_for_job(job_id: str, body: QuestionList | None = None, db: Session 
             feedback = str(exc.detail)
     if combined is None:
         raise HTTPException(422, "Question generation did not produce a valid configuration.")
+    job.requirements = requirements.model_dump()
     job.questions = [Question(position=index, **question.model_dump()) for index, question in enumerate(combined)]
     db.commit()
     return {**metadata(), "job": job}

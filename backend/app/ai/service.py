@@ -22,6 +22,20 @@ def request_json(instructions: str, data: dict, schema):
     return gemini.fallback_request(instructions, data, schema) if settings.ai_mode == "groq" else groq.request_json(instructions, data, schema)
 
 
+def apply_explicit_experience_range(requirements: Requirements, brief: str) -> bool:
+    match = re.search(
+        r"(?im)^\s*experience\s*:\s*(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*years?\b",
+        brief,
+    )
+    if not match:
+        return False
+    minimum = float(match.group(1))
+    if requirements.rules.min_experience_years == minimum:
+        return False
+    requirements.rules.min_experience_years = minimum
+    return True
+
+
 def validate_generated_questions(result: GeneratedQuestions, requested: int):
     if len(result.questions) != requested:
         raise HTTPException(422, f"Expected exactly {requested} questions; received {len(result.questions)}.")
@@ -48,6 +62,7 @@ def extract_brief(brief: str) -> ExtractedBrief:
             brief, re.I,
         ):
             result.requirements.rules.banking_min_years = None
+    apply_explicit_experience_range(result.requirements, brief)
     flag_age_criteria(result.requirements)
     for criterion in result.requirements.rules.criteria:
         criterion.approved = False

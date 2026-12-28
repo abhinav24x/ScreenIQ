@@ -52,6 +52,16 @@ def test_explicit_banking_brief_keeps_supported_legacy_exception(monkeypatch):
     assert result.requirements.rules.banking_min_years == 1
 
 
+def test_explicit_experience_range_overrides_incorrect_zero_year_extraction(monkeypatch):
+    monkeypatch.setattr(settings, "ai_mode", "groq")
+    extracted = ExtractedBrief(title="AI Auditor", company="", location="",
+                               requirements=Requirements(rules={"min_experience_years": 0}))
+    with patch("app.ai.service.groq.request_json", return_value=extracted):
+        from app.ai.service import extract_brief
+        result = extract_brief("AI Auditor\nExperience: 2–5 years\nRemote")
+    assert result.requirements.rules.min_experience_years == 2
+
+
 def test_save_reload_and_generate_preserves_manual_unconditional_mappings(client, monkeypatch):
     monkeypatch.setattr(settings, "ai_mode", "groq")
     job = client.post("/api/jobs", json={
@@ -158,6 +168,34 @@ def test_generation_drops_duplicate_mapping_but_preserves_first_valid_signal(cli
     assert response.status_code == 200, response.text
     signals = [q["signal"] for q in response.json()["job"]["questions"]]
     assert signals == ["experience_years", "general", "general"]
+
+
+def test_generation_fills_required_signals_missed_by_the_ai_response(client, monkeypatch):
+    monkeypatch.setattr(settings, "ai_mode", "groq")
+    requirements = Requirements.model_validate({"max_questions": 4, "salary_requested": True, "rules": {
+        "min_experience_years": 0,
+        "criteria": [{"id": "json_tool_call", "label": "JSON-based tool-call trace investigation",
+                      "source_quote": "JSON-based tool-call traces", "assessment": "review"}],
+    }})
+    job = client.post("/api/jobs", json={"title": "AI Auditor", "brief": "Experience: 2–5 years\n" + AI_BRIEF,
+        "requirements": requirements.model_dump()}).json()
+    existing = [{"text": "Tell us about your work.", "answer_type": "long_text"}]
+    generated = GeneratedQuestions.model_validate({"questions": [
+        {"text": "Tell us about a challenging project.", "answer_type": "long_text"},
+        {"text": "How do you work with a team?", "answer_type": "long_text"},
+        {"text": "What do you want to learn next?", "answer_type": "long_text"},
+    ]})
+    with patch("app.api.ai.generate_questions", return_value=generated):
+        response = client.post(f"/api/jobs/{job['id']}/generate-questions", json={"questions": existing})
+    assert response.status_code == 200, response.text
+    questions = response.json()["job"]["questions"]
+    assert response.json()["job"]["requirements"]["rules"]["min_experience_years"] == 2
+    mapped = {question["signal"]: question for question in questions}
+    assert mapped["experience_years"]["answer_type"] == "numeric"
+    assert mapped["salary"]["answer_type"] == "short_text"
+    assert mapped["criterion:json_tool_call"]["answer_type"] == "long_text"
+    assert all(mapped[signal]["branch"] is None for signal in ("experience_years", "salary", "criterion:json_tool_call"))
+    assert client.get(f"/api/jobs/{job['id']}/question-validation").json() == {"ready": True, "missing_rules": []}
 
 
 def test_existing_banking_demo_keeps_legacy_unconditional_coverage(client):

@@ -6,7 +6,7 @@ from app.ai.service import apply_explicit_experience_range, extract_brief, gener
 from app.core.database import get_db
 from app.core.config import settings
 from app.models import Job, Question
-from app.schemas.screening import JobView, QuestionInput, QuestionList, Requirements, Schema
+from app.schemas.screening import FieldInput, JobView, QuestionInput, QuestionList, Requirements, Schema
 from app.services.screening import get_job, repair_generation_signal_conflicts, require_draft, validate_question_limit, validate_questions
 from app.services.question_coverage import configured_question_rules, question_coverage
 from app.core.limits import DEFAULT_QUESTION_COUNT
@@ -126,6 +126,44 @@ def fill_missing_rule_questions(requirements: Requirements, existing_count: int,
                 candidate = index
                 break
         if candidate is None:
+            remaining = [item for item in gaps
+                         if item["signal"] in {gap_item["signal"] for gap_item in question_coverage(requirements, questions)}]
+            for index in range(existing_count, len(questions)):
+                if index in used_indexes:
+                    continue
+                question = questions[index]
+                if question.answer_type == "structured":
+                    fields = list(question.fields)
+                else:
+                    fields = []
+                    if question.signal != "general":
+                        fields.append(FieldInput(key="screening_1", label=question.text[:500],
+                                                 answer_type=question.answer_type, signal=question.signal,
+                                                 options=question.options))
+                    elif question.text.strip():
+                        fields.append(FieldInput(key="screening_1", label=question.text[:500],
+                                                 answer_type="long_text", signal="general"))
+                present = {field.signal for field in fields if field.signal != "general"}
+                field_keys = {field.key for field in fields}
+                for item in remaining:
+                    if item["signal"] in present:
+                        continue
+                    if len(fields) >= 8:
+                        break
+                    prompt = question_for_rule(item["signal"], item["label"], item["answer_type"])
+                    field_number = len(fields) + 1
+                    key = f"screening_{field_number}"
+                    while key in field_keys:
+                        field_number += 1
+                        key = f"screening_{field_number}"
+                    fields.append(FieldInput(key=key, label=prompt.text,
+                                             answer_type=item["answer_type"], signal=item["signal"],
+                                             options=prompt.options))
+                    field_keys.add(key)
+                if len(fields) >= 2 and len({field.key for field in fields}) == len(fields):
+                    questions[index] = QuestionInput(text=question.text, answer_type="structured", fields=fields)
+                    used_indexes.add(index)
+                    break
             continue
         questions[candidate] = question_for_rule(gap["signal"], gap["label"], gap["answer_type"])
         used_indexes.add(candidate)

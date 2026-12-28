@@ -198,6 +198,32 @@ def test_generation_fills_required_signals_missed_by_the_ai_response(client, mon
     assert client.get(f"/api/jobs/{job['id']}/question-validation").json() == {"ready": True, "missing_rules": []}
 
 
+def test_generation_groups_leftover_rules_when_all_question_slots_are_used(client, monkeypatch):
+    monkeypatch.setattr(settings, "ai_mode", "groq")
+    requirements = Requirements.model_validate({"max_questions": 2, "salary_requested": True, "rules": {
+        "min_experience_years": 2,
+        "criteria": [
+            {"id": "python", "label": "Python programming", "source_quote": "Python", "assessment": "review"},
+            {"id": "rag", "label": "RAG architectures", "source_quote": "RAG", "assessment": "review"},
+        ],
+    }})
+    job = client.post("/api/jobs", json={"title": "AI Auditor", "brief": AI_BRIEF,
+        "requirements": requirements.model_dump()}).json()
+    generated = GeneratedQuestions.model_validate({"questions": [
+        {"text": "Describe your Python experience.", "answer_type": "long_text", "signal": "criterion:python"},
+        {"text": "Describe your RAG experience.", "answer_type": "long_text", "signal": "criterion:rag"},
+    ]})
+    with patch("app.api.ai.generate_questions", return_value=generated):
+        response = client.post(f"/api/jobs/{job['id']}/generate-questions", json={"questions": []})
+    assert response.status_code == 200, response.text
+    questions = response.json()["job"]["questions"]
+    assert len(questions) == 2
+    mapped = {field["signal"] for question in questions for field in question["fields"]}
+    mapped.update(question["signal"] for question in questions if question["answer_type"] != "structured")
+    assert {"experience_years", "salary", "criterion:python", "criterion:rag"} <= mapped
+    assert client.get(f"/api/jobs/{job['id']}/question-validation").json() == {"ready": True, "missing_rules": []}
+
+
 def test_existing_banking_demo_keeps_legacy_unconditional_coverage(client):
     demo = client.post("/api/demos/larkfield")
     assert demo.status_code == 201, demo.text

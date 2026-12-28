@@ -26,6 +26,22 @@ def configured_question_rules(requirements: Requirements) -> dict[str, tuple[str
     return configured
 
 
+def question_signal_answer_types(requirements: Requirements) -> dict[str, set[str]]:
+    """Return supported answer types for signals in the current requirements."""
+    types = {
+        "experience_years": {"numeric"}, "banking_experience": {"yes_no"},
+        "rotating_shifts": {"yes_no"}, "weekends": {"yes_no"},
+        "salary": {"numeric", "short_text"}, "language": {"short_text", "multiple_choice"},
+    }
+    for criterion in requirements.rules.criteria:
+        types[f"criterion:{criterion.id}"] = {
+            "review": {"long_text", "short_text"},
+            "confirmation": {"yes_no"},
+            "minimum_years": {"numeric"},
+        }[criterion.assessment]
+    return types
+
+
 def question_coverage(requirements: Requirements, questions: list[QuestionInput]) -> list[dict[str, str]]:
     unconditional_signals = {
         part.signal

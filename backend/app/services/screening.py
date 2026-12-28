@@ -7,7 +7,7 @@ from app.models import Answer, Candidate, Job, Question, Report
 from app.rules.screening import evaluate
 from app.rules.completion import apply_completion_policy, completion_summary
 from app.schemas.screening import CandidateField, CandidateQuestion, FieldInput, QuestionInput, Requirements, SessionMessage, SessionView
-from app.services.question_coverage import question_coverage
+from app.services.question_coverage import question_coverage, question_signal_answer_types
 
 
 def validate_question_limit(requirements: Requirements):
@@ -88,18 +88,7 @@ def validate_questions(job: Job, questions: list[QuestionInput], publishing: boo
     if len(questions) > Requirements.model_validate(job.requirements).max_questions:
         raise HTTPException(422, "Question count exceeds the configured limit")
     signals = set()
-    types = {
-        "experience_years": {"numeric"}, "banking_experience": {"yes_no"},
-        "rotating_shifts": {"yes_no"}, "weekends": {"yes_no"},
-        "salary": {"numeric", "short_text"}, "language": {"short_text", "multiple_choice"},
-    }
-    criteria = Requirements.model_validate(job.requirements).rules.criteria
-    for criterion in criteria:
-        types[f"criterion:{criterion.id}"] = {
-            "review": {"long_text", "short_text"},
-            "confirmation": {"yes_no"},
-            "minimum_years": {"numeric"},
-        }[criterion.assessment]
+    types = question_signal_answer_types(Requirements.model_validate(job.requirements))
     for index, question in enumerate(questions):
         parts = question.fields if question.answer_type == "structured" else [question]
         for part in parts:
@@ -120,6 +109,32 @@ def validate_questions(job: Job, questions: list[QuestionInput], publishing: boo
         if missing:
             details = "\n".join(f"- {item['label']}: no unconditional question assigned (signal: {item['signal']})." for item in missing)
             raise HTTPException(422, f"Question configuration incomplete:\n{details}")
+
+
+def repair_generation_signal_conflicts(requirements: Requirements, questions: list[QuestionInput]) -> list[QuestionInput]:
+    """Keep draft wording while dropping stale, incompatible, or duplicate signal mappings."""
+    types = question_signal_answer_types(requirements)
+    used: set[str] = set()
+    repaired: list[QuestionInput] = []
+    for question in questions:
+        if question.answer_type == "structured":
+            fields = []
+            for field in question.fields:
+                signal = field.signal
+                if signal != "general" and (signal not in types or field.answer_type not in types[signal] or signal in used):
+                    signal = "general"
+                if signal != "general":
+                    used.add(signal)
+                fields.append(field.model_copy(update={"signal": signal}))
+            repaired.append(question.model_copy(update={"fields": fields}))
+        else:
+            signal = question.signal
+            if signal != "general" and (signal not in types or question.answer_type not in types[signal] or signal in used):
+                signal = "general"
+            if signal != "general":
+                used.add(signal)
+            repaired.append(question.model_copy(update={"signal": signal}))
+    return repaired
 
 
 def valid_value(question: QuestionInput | Question, value: object) -> bool:

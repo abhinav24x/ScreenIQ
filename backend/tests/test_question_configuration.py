@@ -117,6 +117,49 @@ def test_conditional_question_does_not_satisfy_unconditional_rule_and_names_it(c
     assert "Python experience: no unconditional question assigned" in publish.json()["detail"]
 
 
+def test_generation_recovers_from_stale_or_duplicate_question_signals(client, monkeypatch):
+    monkeypatch.setattr(settings, "ai_mode", "groq")
+    requirements = Requirements.model_validate({"max_questions": 3, "rules": {"criteria": [
+        {"id": "python", "label": "Python programming", "source_quote": "Python", "assessment": "review"}
+    ]}})
+    job = client.post("/api/jobs", json={"title": "Developer", "brief": "Python programming.",
+        "requirements": requirements.model_dump()}).json()
+    # The old criterion ID is structurally valid but no longer exists in these requirements.
+    existing = [{"text": "Describe your Python work.", "answer_type": "long_text", "signal": "criterion:old_skill"}]
+    generated = GeneratedQuestions.model_validate({"questions": [
+        {"text": "Describe your Python experience.", "answer_type": "long_text", "signal": "criterion:python"},
+        {"text": "Describe a recent project.", "answer_type": "long_text"},
+    ]})
+    with patch("app.api.ai.generate_questions", return_value=generated) as generate:
+        response = client.post(f"/api/jobs/{job['id']}/generate-questions", json={"questions": existing})
+    assert response.status_code == 200, response.text
+    assert response.json()["job"]["questions"][0]["text"] == existing[0]["text"]
+    assert response.json()["job"]["questions"][0]["signal"] == "general"
+    assert "criterion:python" in {q["signal"] for q in response.json()["job"]["questions"]}
+    assert generate.call_args.args[1].rules.criteria[0].id == "python"
+
+
+def test_generation_drops_duplicate_mapping_but_preserves_first_valid_signal(client, monkeypatch):
+    monkeypatch.setattr(settings, "ai_mode", "groq")
+    requirements = Requirements.model_validate({"max_questions": 3, "rules": {
+        "min_experience_years": 2,
+    }})
+    job = client.post("/api/jobs", json={"title": "Developer", "brief": "Two years experience.",
+        "requirements": requirements.model_dump()}).json()
+    existing = [
+        {"text": "How many years have you worked?", "answer_type": "numeric", "signal": "experience_years"},
+        {"text": "Please repeat your experience duration.", "answer_type": "numeric", "signal": "experience_years"},
+    ]
+    generated = GeneratedQuestions.model_validate({"questions": [
+        {"text": "Describe a recent project.", "answer_type": "long_text"},
+    ]})
+    with patch("app.api.ai.generate_questions", return_value=generated):
+        response = client.post(f"/api/jobs/{job['id']}/generate-questions", json={"questions": existing})
+    assert response.status_code == 200, response.text
+    signals = [q["signal"] for q in response.json()["job"]["questions"]]
+    assert signals == ["experience_years", "general", "general"]
+
+
 def test_existing_banking_demo_keeps_legacy_unconditional_coverage(client):
     demo = client.post("/api/demos/larkfield")
     assert demo.status_code == 201, demo.text

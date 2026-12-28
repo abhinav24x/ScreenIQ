@@ -7,7 +7,7 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.models import Job, Question
 from app.schemas.screening import JobView, QuestionInput, QuestionList, Requirements, Schema
-from app.services.screening import get_job, require_draft, validate_question_limit, validate_questions
+from app.services.screening import get_job, repair_generation_signal_conflicts, require_draft, validate_question_limit, validate_questions
 from app.services.question_coverage import configured_question_rules, question_coverage
 from app.core.limits import DEFAULT_QUESTION_COUNT
 
@@ -90,6 +90,7 @@ def generate_for_job(job_id: str, body: QuestionList | None = None, db: Session 
     existing = body.questions if body is not None else [QuestionInput.model_validate(question, from_attributes=True) for question in job.questions]
     if len(existing) > requirements.max_questions:
         raise HTTPException(422, "Existing questions exceed the configured question limit.")
+    existing = repair_generation_signal_conflicts(requirements, existing)
     validate_questions(job, existing)
     gaps = question_coverage(requirements, existing)
     required_signals = set(configured_question_rules(requirements))

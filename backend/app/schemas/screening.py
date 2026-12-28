@@ -116,6 +116,17 @@ class QuestionList(Schema):
     questions: list[QuestionInput] = Field(max_length=HARD_QUESTION_MAX)
 
 
+class QuestionCoverageGap(Schema):
+    signal: Signal
+    label: str
+    answer_type: SimpleType
+
+
+class QuestionValidation(Schema):
+    ready: bool
+    missing_rules: list[QuestionCoverageGap]
+
+
 class QuestionView(QuestionInput):
     id: str
     position: int

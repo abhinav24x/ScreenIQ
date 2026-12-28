@@ -6,7 +6,7 @@ import { QuestionEditor } from '../components/QuestionEditor'
 import { EligibilityRules } from '../components/EligibilityRules'
 import { ShareScreening } from '../components/ShareScreening'
 import { api } from '../services/api'
-import { questionInput, type CandidateWithJob, type Job, type JobInput, type QuestionInput, type Requirements, type Rules } from '../types/screening'
+import { questionInput, type CandidateWithJob, type Job, type JobInput, type QuestionCoverageGap, type QuestionInput, type Requirements, type Rules } from '../types/screening'
 import { CandidateTable } from './Candidates'
 
 const toInput = (job: Job): JobInput => ({ title: job.title, company: job.company, location: job.location, brief: job.brief, requirements: job.requirements })
@@ -80,6 +80,7 @@ export function JobEditor({ job, candidates, onChanged }: { job: Job; candidates
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [questionSafetyMax, setQuestionSafetyMax] = useState<number>()
+  const [missingQuestionRules, setMissingQuestionRules] = useState<QuestionCoverageGap[]>([])
   const [recovery, setRecovery] = useState<LocalDraft | null>(() => job.status === 'draft' ? readLocalDraft(job.id) : null)
   const [localSaved, setLocalSaved] = useState(false)
   const [previewed, setPreviewed] = useState(false)
@@ -97,6 +98,11 @@ export function JobEditor({ job, candidates, onChanged }: { job: Job; candidates
     void api.aiStatus().then(status => { if (active) setQuestionSafetyMax(status.question_safety_max) }).catch(() => {})
     return () => { active = false }
   }, [])
+  useEffect(() => {
+    let active = true
+    void api.questionValidation(job.id).then(result => { if (active) setMissingQuestionRules(result.missing_rules) }).catch(() => {})
+    return () => { active = false }
+  }, [job.id])
   useEffect(() => {
     const guard = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = '' } }
     const guardLink = (e: MouseEvent) => {
@@ -121,14 +127,31 @@ export function JobEditor({ job, candidates, onChanged }: { job: Job; candidates
     await api.updateJob(job.id, form)
     return api.questions(job.id, questions)
   }
-  function save() { void run(async () => { accept(await persist()); setMessage('Draft saved.') }) }
-  function generate() {
-    if (questions.length && !window.confirm('Replace the current questions with a new generated set?')) return
-    void run(async () => { await api.updateJob(job.id, form); const result = await api.generate(job.id); accept(result.job); setTab('questions'); setMessage(`Questions generated in ${result.provider} mode. Review before publishing.`) })
+  function save() { void run(async () => {
+    accept(await persist())
+    const validation = await api.questionValidation(job.id)
+    setMissingQuestionRules(validation.missing_rules)
+    setMessage(validation.ready ? 'Draft saved. Every configured rule has an unconditional question.'
+      : `Draft saved. Missing unconditional questions: ${validation.missing_rules.map(rule => rule.label).join(', ')}.`)
+  }) }
+  function generate(keepCurrent = true) {
+    if (questions.length && !window.confirm(keepCurrent
+      ? 'Keep the current questions and generate questions for remaining slots?'
+      : 'Replace all current questions with a newly generated set?')) return
+    void run(async () => {
+      await api.updateJob(job.id, form)
+      const result = await api.generate(job.id, keepCurrent ? questions : [])
+      accept(result.job); setTab('questions')
+      const validation = await api.questionValidation(job.id)
+      setMissingQuestionRules(validation.missing_rules)
+      setMessage(keepCurrent
+        ? `Questions generated in ${result.provider} mode. Existing questions were kept; review the generated questions before publishing.`
+        : `Questions regenerated in ${result.provider} mode. Review them before publishing.`)
+    })
   }
   function analyze() {
     if (!window.confirm('Analyze the brief again? This replaces the current requirements and questions.')) return
-    void run(async () => { await api.updateJob(job.id, form); const result = await api.reanalyze(job.id); accept(result.job); setMessage(`Brief analyzed in ${result.provider} mode.`) })
+    void run(async () => { await api.updateJob(job.id, form); const result = await api.reanalyze(job.id); accept(result.job); setMissingQuestionRules([]); setMessage(`Brief analyzed in ${result.provider} mode.`) })
   }
   function publish() {
     if (!window.confirm('Publish this reviewed flow? Published questions and requirements cannot be edited.')) return
@@ -172,7 +195,7 @@ export function JobEditor({ job, candidates, onChanged }: { job: Job; candidates
         {previewed && <p className="field-hint mt-2">Candidate preview opened.</p>}
       </section>}
       {tab === 'brief' && <><div className="mb-4 flex flex-wrap gap-2">{editable && <><button className="btn-secondary" disabled={busy} onClick={analyze}><Sparkles size={16} />Analyze brief again</button>
-        <button className="btn-primary" disabled={busy} onClick={generate}><Sparkles size={16} />Generate questions</button></>}</div>
+        <button className="btn-primary" disabled={busy} onClick={() => generate()}><Sparkles size={16} />Generate questions</button></>}</div>
         <RequirementsForm value={form} disabled={!editable || busy} questionSafetyMax={questionSafetyMax} onChange={v => {
           if (v.title !== form.title || v.brief !== form.brief) {
             v = { ...v, requirements: { ...v.requirements, rules: { ...v.requirements.rules,
@@ -181,8 +204,9 @@ export function JobEditor({ job, candidates, onChanged }: { job: Job; candidates
           setForm(v); setDirty(true)
         }} /></>}
       {tab === 'questions' && <><div className="section-heading mt-0"><div><h2>Screening questions</h2><p className="muted">{questions.length} of {form.requirements.max_questions} questions</p></div>
-        {editable && <button className="btn-secondary" disabled={busy} onClick={generate}><Sparkles size={16} />Generate</button>}</div>
-        <QuestionEditor questions={questions} rules={form.requirements.rules} limit={form.requirements.max_questions} readOnly={!editable || busy} onChange={v => { setQuestions(v); setDirty(true) }} /></>}
+        {editable && <div className="flex flex-wrap gap-2"><button className="btn-secondary" disabled={busy} onClick={() => generate()}><Sparkles size={16} />Generate remaining</button>
+          {!!questions.length && <button className="text-link" disabled={busy} onClick={() => generate(false)}>Regenerate all</button>}</div>}</div>
+        <QuestionEditor questions={questions} rules={form.requirements.rules} limit={form.requirements.max_questions} missingRules={missingQuestionRules} readOnly={!editable || busy} onChange={v => { setQuestions(v); setDirty(true) }} /></>}
       {tab === 'candidates' && <CandidateTable candidates={candidates.filter(c => c.job_id === job.id)} />}
     </div>
     {preview && <Preview title={form.title} questions={questions} onClose={() => setPreview(false)} />}

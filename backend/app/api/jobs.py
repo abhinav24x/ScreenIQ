@@ -4,13 +4,14 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models import Answer, Candidate, Job, Question, Report
-from app.schemas.screening import CandidateCreate, JobCreate, JobView, QuestionList, ScreeningInfo, SessionView, SubmitAnswer
+from app.schemas.screening import CandidateCreate, JobCreate, JobView, QuestionInput, QuestionList, QuestionValidation, Requirements, ScreeningInfo, SessionView, SubmitAnswer
 from app.services.screening import (finish_candidate, get_candidate, get_job, publish_job, require_draft, session_view, validate_question_limit,
                                     start_candidate, submit_candidate_answer, validate_questions)
 from app.services.evaluation import refresh_completion, run_evaluation
 from app.services.integrity import temporary_integrity
 from app.rules.response_integrity import IntegrityThresholds
 from app.core.config import settings
+from app.services.question_coverage import question_coverage
 
 router = APIRouter(prefix="/api", tags=["screening"])
 
@@ -66,6 +67,15 @@ def replace_questions(job_id: str, body: QuestionList, db: Session = Depends(get
     job.questions = [Question(position=index, **question.model_dump()) for index, question in enumerate(body.questions)]
     db.commit()
     return job
+
+
+@router.get("/jobs/{job_id}/question-validation", response_model=QuestionValidation)
+def read_question_validation(job_id: str, db: Session = Depends(get_db)):
+    job = get_job(db, job_id)
+    requirements = Requirements.model_validate(job.requirements)
+    questions = [QuestionInput.model_validate(question, from_attributes=True) for question in job.questions]
+    missing = question_coverage(requirements, questions)
+    return {"ready": not missing, "missing_rules": missing}
 
 
 @router.post("/jobs/{job_id}/publish", response_model=JobView)

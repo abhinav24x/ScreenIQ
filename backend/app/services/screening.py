@@ -7,6 +7,7 @@ from app.models import Answer, Candidate, Job, Question, Report
 from app.rules.screening import evaluate
 from app.rules.completion import apply_completion_policy, completion_summary
 from app.schemas.screening import CandidateField, CandidateQuestion, FieldInput, QuestionInput, Requirements, SessionMessage, SessionView
+from app.services.question_coverage import question_coverage
 
 
 def validate_question_limit(requirements: Requirements):
@@ -115,18 +116,10 @@ def validate_questions(job: Job, questions: list[QuestionInput], publishing: boo
                 raise HTTPException(422, "Branch condition must match the earlier question's answer type")
     if publishing:
         rules = Requirements.model_validate(job.requirements)
-        required = set()
-        if rules.rules.require_rotating_shifts: required.add("rotating_shifts")
-        if rules.rules.require_weekends: required.add("weekends")
-        if rules.rules.min_experience_years is not None: required.add("experience_years")
-        if rules.rules.banking_min_years is not None: required.add("banking_experience")
-        if rules.salary_requested or rules.rules.salary_ceiling is not None: required.add("salary")
-        if rules.rules.required_language: required.add("language")
-        required.update(f"criterion:{criterion.id}" for criterion in criteria)
-        unconditional = {part.signal for q in questions if q.branch is None
-                         for part in (q.fields if q.answer_type == "structured" else [q])}
-        if not required <= unconditional:
-            raise HTTPException(422, "Every configured rule needs an unconditional question")
+        missing = question_coverage(rules, questions)
+        if missing:
+            details = "\n".join(f"- {item['label']}: no unconditional question assigned (signal: {item['signal']})." for item in missing)
+            raise HTTPException(422, f"Question configuration incomplete:\n{details}")
 
 
 def valid_value(question: QuestionInput | Question, value: object) -> bool:

@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { emptyQuestion, type AnswerType, type QuestionField, type QuestionInput, type Rules, type Signal, type SimpleType } from '../types/screening'
+import { emptyQuestion, type AnswerType, type QuestionCoverageGap, type QuestionField, type QuestionInput, type Rules, type Signal, type SimpleType } from '../types/screening'
 import { Notice } from './UI'
 
 const types: AnswerType[] = ['yes_no', 'multiple_choice', 'numeric', 'short_text', 'long_text', 'structured']
@@ -24,7 +24,7 @@ function SelectSignal({ value, rules, onChange }: { value: Signal; rules: Rules;
 }
 const blankField = (index: number): QuestionField => ({ key: `field_${index + 1}`, label: '', answer_type: 'short_text', signal: 'general', options: [] })
 
-export function QuestionEditor({ questions, rules, limit, onChange, readOnly }: { questions: QuestionInput[]; rules: Rules; limit: number; onChange: (q: QuestionInput[]) => void; readOnly: boolean }) {
+export function QuestionEditor({ questions, rules, limit, missingRules, onChange, readOnly }: { questions: QuestionInput[]; rules: Rules; limit: number; missingRules: QuestionCoverageGap[]; onChange: (q: QuestionInput[]) => void; readOnly: boolean }) {
   const [warning, setWarning] = useState('')
   const [collapsed, setCollapsed] = useState<number[]>([])
   function update(index: number, patch: Partial<QuestionInput>) {
@@ -57,8 +57,26 @@ export function QuestionEditor({ questions, rules, limit, onChange, readOnly }: 
   function updateField(index: number, fieldIndex: number, patch: Partial<QuestionField>) {
     update(index, { fields: questions[index].fields.map((f, i) => i === fieldIndex ? { ...f, ...patch } : f) })
   }
+  function addRuleQuestion(rule: QuestionCoverageGap) {
+    const text = rule.signal === 'salary' ? 'What are your salary expectations?'
+      : rule.signal === 'language' ? `Which languages can you use professionally, including ${rule.label.replace(/^Required language: /, '')}?`
+        : rule.answer_type === 'numeric' ? `How many years of experience do you have with ${rule.label}?`
+          : rule.answer_type === 'yes_no' ? `Can you meet this requirement: ${rule.label}?`
+            : `Describe your experience with ${rule.label}.`
+    onChange([...questions, { ...emptyQuestion(), text, signal: rule.signal, answer_type: rule.answer_type }])
+  }
   return <div className="space-y-4">
     {warning && <Notice>{warning}</Notice>}
+    {!!missingRules.length && <section className="panel review-panel p-5" aria-live="polite">
+      <h3 className="font-semibold">Question configuration incomplete</h3>
+      <p className="muted mt-1">Each configured rule needs an unconditional question with its matching screening signal.</p>
+      <p className="field-hint mt-1">This list refreshes after you save the questions.</p>
+      <ul className="mt-3 space-y-2">{missingRules.map(rule => <li key={rule.signal} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span><strong>{rule.label}</strong>: no unconditional question assigned.</span>
+        <button type="button" className="text-link" disabled={readOnly || questions.length >= limit} onClick={() => addRuleQuestion(rule)}>Add mapped question</button>
+      </li>)}</ul>
+      {questions.length >= limit && <p className="field-hint mt-3">Increase the question limit or remove another question to add missing coverage.</p>}
+    </section>}
     {!!questions.length && <div className="flex justify-end gap-4"><button className="text-link" onClick={() => setCollapsed([])}>Expand all</button>
       <button className="text-link" onClick={() => setCollapsed(questions.map((_, i) => i))}>Collapse all</button></div>}
     <fieldset disabled={readOnly} className="space-y-4">
@@ -75,7 +93,8 @@ export function QuestionEditor({ questions, rules, limit, onChange, readOnly }: 
           answer_type: kind, signal: kind === 'structured' ? 'general' : q.signal,
           fields: kind === 'structured' ? (q.fields.length ? q.fields : [blankField(0), blankField(1)]) : [],
         })} /></div>
-          {q.answer_type !== 'structured' && <div><label className="label">Screening signal</label><SelectSignal value={q.signal} rules={rules} onChange={signal => update(i, { signal })} /></div>}</div>
+          {q.answer_type !== 'structured' && <div><label className="label">Screening signal</label><SelectSignal value={q.signal} rules={rules} onChange={signal => update(i, { signal })} />
+            {(rules.criteria ?? []).length > 0 && <p className="field-hint mt-2">For a role-specific rule such as Python or RAG, choose its named criterion. Experience years only maps to the general experience rule.</p>}</div>}</div>
         {q.answer_type === 'multiple_choice' && <div className="mt-4"><label className="label">Options, one per line</label><textarea className="input" value={q.options.join('\n')} onChange={e => update(i, { options: e.target.value.split('\n') })} /></div>}
         {q.answer_type === 'structured' && <div className="mt-5 space-y-3"><p className="label">Grouped answer fields</p>
           {q.fields.map((f, j) => <div className="field-box" key={j}>

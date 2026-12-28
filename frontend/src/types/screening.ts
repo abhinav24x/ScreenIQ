@@ -46,6 +46,8 @@ export interface QuestionInput {
   branch: { question_position: number; equals: boolean | string | number } | null
   fields: QuestionField[]
 }
+export interface QuestionCoverageGap { signal: Signal; label: string; answer_type: SimpleType }
+export interface QuestionValidation { ready: boolean; missing_rules: QuestionCoverageGap[] }
 export interface Question extends QuestionInput { id: string; position: number }
 export interface JobInput { title: string; company: string; location: string; brief: string; requirements: Requirements }
 export interface Job extends JobInput { id: string; status: 'draft' | 'published'; is_demo: boolean; created_at: string; questions: Question[] }

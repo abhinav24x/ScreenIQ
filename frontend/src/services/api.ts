@@ -1,4 +1,4 @@
-import type { AIStatus, AnswerActivity, Candidate, CandidateWithJob, DemoResult, DraftResult, Job, JobInput, QuestionInput, ScreeningInfo, ScreeningSession } from '../types/screening'
+import type { AIStatus, AnswerActivity, Candidate, CandidateWithJob, DemoResult, DraftResult, Job, JobInput, QuestionInput, QuestionValidation, ScreeningInfo, ScreeningSession } from '../types/screening'
 import type { AnswerValue } from '../components/Preview'
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin)).replace(/\/+$/, '')
@@ -39,8 +39,9 @@ export const api = {
   updateJob: (id: string, body: JobInput) => request<Job>(`/jobs/${id}`, 'PUT', body),
   analyze: (brief: string) => request<DraftResult>('/briefs/analyze', 'POST', { brief }),
   reanalyze: (id: string) => request<DraftResult>(`/jobs/${id}/analyze`, 'POST'),
-  generate: (id: string) => request<DraftResult>(`/jobs/${id}/generate-questions`, 'POST'),
+  generate: (id: string, questions: QuestionInput[]) => request<DraftResult>(`/jobs/${id}/generate-questions`, 'POST', { questions }),
   questions: (id: string, questions: QuestionInput[]) => request<Job>(`/jobs/${id}/questions`, 'PUT', { questions }),
+  questionValidation: (id: string) => request<QuestionValidation>(`/jobs/${id}/question-validation`),
   publish: (id: string) => request<Job>(`/jobs/${id}/publish`, 'POST'),
   candidates: (id: string) => request<Candidate[]>(`/jobs/${id}/candidates`),
   candidate: (id: string) => request<Candidate>(`/candidates/${id}`),

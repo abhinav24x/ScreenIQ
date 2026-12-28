@@ -72,6 +72,7 @@ export function EligibilityRules({ rules, onChange }: { rules: Rules; onChange: 
           {!showSalary && rules.salary_ceiling === null && <option value="salary">Salary ceiling</option>}
         </select>
       </div>
+      <p className="field-hint">These reusable options are not active until you add them to this project. Role-specific skills belong under Job-specific criterion.</p>
     </div>
   </section>
 }

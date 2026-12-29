@@ -29,10 +29,12 @@ def configured_question_rules(requirements: Requirements) -> dict[str, tuple[str
 def question_signal_answer_types(requirements: Requirements) -> dict[str, set[str]]:
     """Return supported answer types for signals in the current requirements."""
     types = {
-        "experience_years": {"numeric"}, "banking_experience": {"yes_no"},
+        "experience_years": {"numeric"},
         "rotating_shifts": {"yes_no"}, "weekends": {"yes_no"},
         "salary": {"numeric", "short_text"}, "language": {"short_text", "multiple_choice"},
     }
+    if requirements.rules.banking_min_years is not None:
+        types["banking_experience"] = {"yes_no"}
     for criterion in requirements.rules.criteria:
         types[f"criterion:{criterion.id}"] = {
             "review": {"long_text", "short_text"},

@@ -56,12 +56,8 @@ def extract_brief(brief: str) -> ExtractedBrief:
         public_brief, ceiling = prepare_brief(brief)
         result = request_json(EXTRACTION, {"hiring_brief": public_brief}, ExtractedBrief)
         result.requirements.rules.salary_ceiling = ceiling
-        if result.requirements.rules.banking_min_years is not None and not re.search(
-            r"\b(?:bank|banking)\b.{0,100}\b(?:\d+(?:\.\d+)?|one|two|three|four|five)\s*(?:\+\s*)?years?\b|"
-            r"\b(?:\d+(?:\.\d+)?|one|two|three|four|five)\s*(?:\+\s*)?years?\b.{0,100}\b(?:bank|banking)\b",
-            brief, re.I,
-        ):
-            result.requirements.rules.banking_min_years = None
+        # New briefs use sourced criteria. The banking exception is for legacy jobs.
+        result.requirements.rules.banking_min_years = None
     apply_explicit_experience_range(result.requirements, brief)
     flag_age_criteria(result.requirements)
     for criterion in result.requirements.rules.criteria:
